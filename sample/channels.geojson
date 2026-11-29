@@ -1,0 +1,15 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": { "id": "SC1", "level": "干渠", "name": "样例干渠" },
+      "geometry": { "type": "LineString", "coordinates": [[-10, 32], [100, 32]] }
+    },
+    {
+      "type": "Feature",
+      "properties": { "id": "SC2", "level": "毛渠", "name": "样例毛渠", "parent": "SC1" },
+      "geometry": { "type": "LineString", "coordinates": [[40, 32], [40, -2]] }
+    }
+  ]
+}
