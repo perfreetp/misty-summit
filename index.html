@@ -1,0 +1,781 @@
+<meta name="claude:viewport-fit-sides" content="cover">
+<title>沟坡剖面挂图排版工具</title>
+<style>
+:root{
+  --bg:#eceff1; --panel:#ffffff; --fg:#263238; --muted:#607d8b;
+  --line:#cfd8dc; --accent:#1565c0; --accent-fg:#ffffff;
+  --btn:#f5f5f5; --btn-hover:#e3e8ec; --danger:#c62828; --input:#ffffff;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#16191c; --panel:#21262b; --fg:#e0e4e8; --muted:#8fa3ad;
+  --line:#37414a; --accent:#4f9cf0; --accent-fg:#0d1117;
+  --btn:#2b3238; --btn-hover:#37414a; --danger:#ef5350; --input:#1a1f24;
+  color-scheme: dark; } }
+:root[data-theme="dark"]{
+  --bg:#16191c; --panel:#21262b; --fg:#e0e4e8; --muted:#8fa3ad;
+  --line:#37414a; --accent:#4f9cf0; --accent-fg:#0d1117;
+  --btn:#2b3238; --btn-hover:#37414a; --danger:#ef5350; --input:#1a1f24;
+  color-scheme: dark; }
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;font-size:13px}
+#root{min-height:100%;display:flex;flex-direction:column;
+  padding-left:max(16px, env(safe-area-inset-left, 0px));
+  padding-right:max(16px, env(safe-area-inset-right, 0px));
+  padding-block:10px;}
+.app{flex:1;display:flex;flex-direction:column;gap:8px;min-height:0}
+header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--panel);
+  border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+header .title{font-weight:700;font-size:15px;margin-right:8px;white-space:nowrap}
+button{background:var(--btn);color:var(--fg);border:1px solid var(--line);border-radius:6px;
+  padding:5px 10px;cursor:pointer;font-size:12.5px;white-space:nowrap}
+button:hover{background:var(--btn-hover)}
+button.on{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+button.warn{color:var(--danger)}
+button:disabled{opacity:.45;cursor:default}
+.body{flex:1;display:flex;gap:8px;min-height:0}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:8px;
+  padding:10px;overflow-y:auto;flex:0 0 216px;min-width:0}
+aside.right{flex-basis:252px}
+.canvasWrap{flex:1;min-width:0;min-height:420px;border:1px solid var(--line);
+  border-radius:8px;overflow:hidden;background:#b0bec5;position:relative}
+.canvasWrap.crosshair{cursor:crosshair}
+.canvasWrap.fillcur{cursor:cell}
+#stageBox{position:absolute;inset:0}
+h3{margin:2px 0 8px;font-size:13px;color:var(--muted);font-weight:700}
+.lrow{display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:6px;cursor:pointer;border:1px solid transparent}
+.lrow:hover{background:var(--btn)}
+.lrow.sel{border-color:var(--accent);background:var(--btn)}
+.lrow input[type=color]{width:26px;height:20px;padding:0;border:1px solid var(--line);border-radius:4px;background:none;cursor:pointer}
+.lrow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lrow .tag{font-size:11px;color:var(--muted)}
+.field{display:flex;align-items:center;gap:6px;margin-bottom:7px}
+.field label{flex:0 0 64px;color:var(--muted);font-size:12px}
+.field input[type=text],.field input[type=number]{flex:1;min-width:0;width:100%;padding:4px 6px;
+  border:1px solid var(--line);border-radius:5px;background:var(--input);color:var(--fg);font-size:12.5px}
+.field input[type=range]{flex:1}
+.hint{font-size:11.5px;color:var(--muted);line-height:1.6;margin-top:8px}
+footer{display:flex;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);
+  border-radius:8px;padding:6px 12px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+footer .msg{color:var(--accent);font-weight:700}
+.modalMask{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50}
+.modal{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;
+  width:min(680px,92vw);max-height:86vh;display:flex;flex-direction:column;gap:8px}
+.modal textarea{width:100%;height:46vh;resize:none;font-family:Consolas,monospace;font-size:11.5px;
+  background:var(--input);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:8px}
+.modal .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.calibBar{position:absolute;left:10px;bottom:10px;background:var(--panel);border:1px solid var(--line);
+  border-radius:8px;padding:8px 10px;display:flex;gap:6px;align-items:center;z-index:5;font-size:12.5px}
+.calibBar input{width:90px;padding:4px 6px;border:1px solid var(--line);border-radius:5px;background:var(--input);color:var(--fg)}
+.sep{width:1px;height:20px;background:var(--line);margin:0 2px}
+@media (max-width:900px){
+  .body{flex-direction:column}
+  aside{flex:none;max-height:180px}
+  .canvasWrap{min-height:55vh}
+}
+</style>
+
+<div id="root"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/konva/10.8.0/konva.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
+
+<script type="text/babel" data-presets="react">
+const {useState, useRef, useEffect} = React;
+
+const WORLD_W = 1600, WORLD_H = 1000, BASE_FONT = 16;
+const STORE_KEY = 'goupo-chart-v1';
+let _uid = 1;
+const uid = () => 'L' + (_uid++) + '_' + Math.floor(Math.random()*1e6).toString(36);
+const clamp = (v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ---------------- 几何工具 ---------------- */
+function nearestOnPoly(poly, p){
+  let best=null, bd=Infinity;
+  for(let i=0;i<poly.length;i++){
+    const ax=poly[i][0], ay=poly[i][1];
+    const bx=poly[(i+1)%poly.length][0], by=poly[(i+1)%poly.length][1];
+    const abx=bx-ax, aby=by-ay, L2=abx*abx+aby*aby||1e-9;
+    let t=((p.x-ax)*abx+(p.y-ay)*aby)/L2; t=clamp(t,0,1);
+    const qx=ax+abx*t, qy=ay+aby*t, d=(qx-p.x)*(qx-p.x)+(qy-p.y)*(qy-p.y);
+    if(d<bd){bd=d;best={x:qx,y:qy};}
+  }
+  return best;
+}
+function compass(d){
+  const names=['北','东北','东','东南','南','西南','西','西北'];
+  return names[Math.round((((d%360)+360)%360)/45)%8];
+}
+function dirVec(dir){ const r=dir*Math.PI/180; return {x:Math.sin(r), y:-Math.cos(r)}; }
+function ptInRect(p,r){return p.x>=r.x&&p.x<=r.x+r.w&&p.y>=r.y&&p.y<=r.y+r.h;}
+function segsInt(a,b,c,d){
+  const o=(p,q,r)=>(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);
+  return (o(a,b,c)*o(a,b,d)<0)&&(o(c,d,a)*o(c,d,b)<0);
+}
+function segIntRect(a,b,r){
+  if(ptInRect(a,r)||ptInRect(b,r))return true;
+  const c1={x:r.x,y:r.y},c2={x:r.x+r.w,y:r.y},c3={x:r.x+r.w,y:r.y+r.h},c4={x:r.x,y:r.y+r.h};
+  return segsInt(a,b,c1,c2)||segsInt(a,b,c2,c3)||segsInt(a,b,c3,c4)||segsInt(a,b,c4,c1);
+}
+function rectEdgePoint(rect,to){
+  const cx=rect.x+rect.w/2, cy=rect.y+rect.h/2;
+  const dx=to.x-cx, dy=to.y-cy;
+  if(!dx&&!dy)return{x:cx,y:cy};
+  const t=Math.min((rect.w/2)/Math.abs(dx||1e-9),(rect.h/2)/Math.abs(dy||1e-9));
+  return{x:cx+dx*t,y:cy+dy*t};
+}
+/* 引线选路:直连 / 肘形 / 上下左右偏移绕行,按穿越障碍数+长度+折弯数评分 */
+function routeLeader(labRect,to,obstacles){
+  const exit=rectEdgePoint(labRect,to);
+  const cands=[
+    [exit,to],
+    [exit,{x:to.x,y:exit.y},to],
+    [exit,{x:exit.x,y:to.y},to]
+  ];
+  for(const off of [50,-50,110,-110,220,-220]){
+    cands.push([exit,{x:exit.x,y:exit.y+off},{x:to.x,y:to.y+off},to]);
+    cands.push([exit,{x:exit.x+off,y:exit.y},{x:to.x+off,y:to.y},to]);
+  }
+  let best=cands[0],bs=Infinity;
+  for(const c of cands){
+    let cross=0,len=0;
+    for(let i=0;i<c.length-1;i++){
+      len+=Math.hypot(c[i+1].x-c[i].x,c[i+1].y-c[i].y);
+      for(const ob of obstacles)if(segIntRect(c[i],c[i+1],ob))cross++;
+    }
+    const s=cross*1000+len+(c.length-2)*40;
+    if(s<bs){bs=s;best=c;}
+  }
+  return best;
+}
+
+/* ---------------- 标注度量 ---------------- */
+const mCtx=document.createElement('canvas').getContext('2d');
+const measureCache=new Map();
+function labelLines(layer){
+  const fs=layer.label.fontSize;
+  const lines=[{text:layer.label.text||layer.name,size:fs,bold:true,color:'#212121'}];
+  if(layer.label.showAttitude)
+    lines.push({text:`∠${layer.attitude.dip}° ${compass(layer.attitude.dir)}(${layer.attitude.dir}°)`,
+      size:Math.max(9,Math.round(fs*0.8)),bold:false,color:'#c62828'});
+  return lines;
+}
+function measureLabel(layer){
+  let w=0,h=0;
+  for(const ln of labelLines(layer)){
+    const key=ln.text+'|'+ln.size+'|'+ln.bold;
+    let mw=measureCache.get(key);
+    if(mw==null){
+      mCtx.font=`${ln.bold?'700':'400'} ${ln.size}px "Microsoft YaHei","PingFang SC",sans-serif`;
+      mw=mCtx.measureText(ln.text).width; measureCache.set(key,mw);
+    }
+    w=Math.max(w,mw); h+=ln.size*1.3;
+  }
+  return {w:w+18,h:h+10};
+}
+
+/* ---------------- 标注避让布局(优先级加权) ---------------- */
+function relaxItems(items,iters){
+  for(let k=0;k<iters;k++){
+    let moved=false;
+    for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
+      const a=items[i],b=items[j];
+      const ox=(a.w+b.w)/2+8-Math.abs(b.x-a.x), oy=(a.h+b.h)/2+8-Math.abs(b.y-a.y);
+      if(ox>0&&oy>0){
+        moved=true;
+        let wa;
+        if(a.pinned)wa=0; else if(b.pinned)wa=1;
+        else wa=(1/a.prio)/((1/a.prio)+(1/b.prio));
+        const wb=1-wa;
+        if(ox<oy){const s=(b.x>=a.x)?1:-1; a.x-=s*ox*wa; b.x+=s*ox*wb;}
+        else{const s=(b.y>=a.y)?1:-1; a.y-=s*oy*wa; b.y+=s*oy*wb;}
+      }
+    }
+    for(const it of items){
+      it.x=clamp(it.x,it.w/2+6,WORLD_W-it.w/2-6);
+      it.y=clamp(it.y,it.h/2+6,WORLD_H-it.h/2-6);
+    }
+    if(!moved)break;
+  }
+}
+function withRelaxedLabels(p,pinnedId){
+  const items=p.layers.filter(l=>l.label.visible).map(l=>{
+    const m=measureLabel(l);
+    return {id:l.id,x:l.label.pos.x,y:l.label.pos.y,w:m.w,h:m.h,
+      prio:l.label.priority||2,pinned:l.id===pinnedId};
+  });
+  relaxItems(items,pinnedId?25:70);
+  const map={}; items.forEach(it=>map[it.id]=it);
+  return {...p,layers:p.layers.map(l=>map[l.id]
+    ?{...l,label:{...l.label,pos:{x:map[l.id].x,y:map[l.id].y}}}:l)};
+}
+/* 字号整版重排:以被改标注为锚,其余按层位权重等比缩放,再重新避让 */
+function reflowFonts(p,anchorId){
+  const anchor=p.layers.find(l=>l.id===anchorId);
+  if(!anchor)return p;
+  const k=anchor.label.fontSize/(BASE_FONT*(anchor.weight||1));
+  const layers=p.layers.map(l=>({...l,label:{...l.label,
+    fontSize:Math.round(clamp(BASE_FONT*(l.weight||1)*k,8,96))}}));
+  return withRelaxedLabels({...p,layers},null);
+}
+
+/* ---------------- 示例数据 ---------------- */
+function sampleProject(){
+  const S=[[0,280],[300,302],[700,382],[1100,442],[1600,502]];
+  const off=(line,d)=>line.map(p=>[p[0],p[1]+d]);
+  const B1=off(S,95),B2=off(S,215),B3=off(S,335);
+  const band=(t,b)=>[...t,...[...b].reverse()];
+  const mk=(name,color,weight,pts,holes,att,showAtt,pos,prio)=>({
+    id:uid(),name,color,weight,filled:true,points:pts,holes:holes||[],
+    attitude:att,label:{text:name,fontSize:Math.round(BASE_FONT*weight),
+      priority:prio||2,visible:true,showAttitude:showAtt,pos}
+  });
+  return {
+    name:'沟坡剖面教学挂图',image:null,imageOpacity:0.35,imageScale:1,
+    metersPerPixel:null,
+    layers:[
+      mk('① 耕植土层','#8d6e63',0.9,band(S,B1),null,{dip:8,dir:120},false,{x:170,y:160}),
+      mk('② 粉质黏土层','#e6c07a',1.0,band(B1,B2),
+        [[[820,545],[900,530],[980,550],[990,590],[930,615],[850,605],[815,575]]],
+        {dip:14,dir:125},false,{x:1430,y:620}),
+      mk('③ 强风化砂岩','#b0bec5',1.2,band(B2,B3),null,{dip:32,dir:135},true,{x:1420,y:775},3),
+      mk('④ 中风化砂岩','#90a4ae',1.0,[...B3,[1600,1000],[0,1000]],null,{dip:35,dir:135},false,{x:1300,y:915})
+    ]
+  };
+}
+function loadStored(){
+  try{const s=localStorage.getItem(STORE_KEY);if(s){const p=JSON.parse(s);if(p&&p.layers)return p;}}catch(e){}
+  return null;
+}
+
+/* ---------------- 画布组件 ---------------- */
+function Board(props){
+  const {project,setProject,selId,setSelId,mode,setMode,vp,setVp,
+         draft,setDraft,calib,setCalib,notify}=props;
+  const boxRef=useRef(null), stageRef=useRef(null), layersRef=useRef(null);
+  const dragRef=useRef(null), imgRef=useRef({src:null,img:null});
+  const stateRef=useRef(null);
+  stateRef.current={project,selId,mode,vp,draft,calib};
+
+  const worldFromPointer=()=>{
+    const st=stateRef.current, stage=stageRef.current;
+    const p=stage.getPointerPosition();
+    return {x:(p.x-st.vp.x)/st.vp.scale, y:(p.y-st.vp.y)/st.vp.scale};
+  };
+
+  useEffect(()=>{ /* 初始化 Stage,只一次 */
+    const box=boxRef.current;
+    const stage=new Konva.Stage({container:box,width:box.clientWidth,height:box.clientHeight});
+    const L={};
+    for(const n of ['page','grid','image','fill','bound','label']){
+      L[n]=new Konva.Layer(); stage.add(L[n]);
+    }
+    stageRef.current=stage; layersRef.current=L;
+    const r=box.getBoundingClientRect();
+    const s=Math.min((r.width-40)/WORLD_W,(r.height-40)/WORLD_H);
+    setVp({scale:s,x:(r.width-WORLD_W*s)/2,y:(r.height-WORLD_H*s)/2});
+
+    stage.on('mousedown',e=>{
+      const st=stateRef.current;
+      if(st.mode==='draw'){
+        const w=worldFromPointer();
+        setDraft(d=>{
+          const pts=d.points.slice();
+          const last=pts[pts.length-1];
+          if(last&&Math.hypot(last[0]-w.x,last[1]-w.y)<4)return d;
+          pts.push([w.x,w.y]); return {...d,points:pts};
+        });
+        return;
+      }
+      if(st.mode==='calibrate'){
+        const w=worldFromPointer();
+        setCalib(c=>c.p1&&!c.p2?{...c,p2:w}:{p1:w,p2:null});
+        return;
+      }
+      if(e.target===stage||e.target.name()==='page'){
+        const p=stage.getPointerPosition();
+        dragRef.current={type:'pan',sx:p.x,sy:p.y,vp:{...st.vp}};
+      }
+    });
+    stage.on('mousemove',()=>{
+      const dr=dragRef.current; if(!dr)return;
+      const st=stateRef.current, stage=stageRef.current;
+      if(dr.type==='pan'){
+        const p=stage.getPointerPosition();
+        setVp({...dr.vp,x:dr.vp.x+p.x-dr.sx,y:dr.vp.y+p.y-dr.sy});
+      }else if(dr.type==='label'){
+        const w=worldFromPointer();
+        const nx=w.x-dr.ox, ny=w.y-dr.oy;
+        setProject(p=>{
+          const q={...p,layers:p.layers.map(l=>l.id===dr.id
+            ?{...l,label:{...l.label,pos:{x:nx,y:ny}}}:l)};
+          return withRelaxedLabels(q,dr.id);   /* 拖动时邻近标注按优先级让位 */
+        });
+      }else if(dr.type==='vertex'){
+        const w=worldFromPointer();
+        setProject(p=>({...p,layers:p.layers.map(l=>l.id===dr.layerId
+          ?{...l,points:l.points.map((pt,i)=>i===dr.idx?[w.x,w.y]:pt)}:l)}));
+      }
+    });
+    const endDrag=()=>{dragRef.current=null;};
+    stage.on('mouseup',endDrag);
+    window.addEventListener('mouseup',endDrag);
+    stage.on('wheel',e=>{
+      e.evt.preventDefault();
+      const st=stateRef.current, stage=stageRef.current;
+      const p=stage.getPointerPosition();
+      const old=st.vp.scale;
+      const ns=clamp(old*(e.evt.deltaY>0?0.9:1.12),0.08,10);
+      const wx=(p.x-st.vp.x)/old, wy=(p.y-st.vp.y)/old;
+      setVp({scale:ns,x:p.x-wx*ns,y:p.y-wy*ns});
+    });
+    stage.on('dblclick',()=>{
+      const st=stateRef.current;
+      if(st.mode==='draw')finishDraw();
+    });
+    const ro=new ResizeObserver(()=>{
+      stage.width(box.clientWidth);stage.height(box.clientHeight);draw();
+    });
+    ro.observe(box);
+    return ()=>{ro.disconnect();window.removeEventListener('mouseup',endDrag);stage.destroy();};
+  },[]);
+
+  const finishDraw=()=>{
+    const st=stateRef.current, d=st.draft;
+    if(!d||d.points.length<3){setDraft(null);setMode('select');return;}
+    if(d.target==='layer'){
+      const cx=d.points.reduce((s,p)=>s+p[0],0)/d.points.length;
+      const cy=d.points.reduce((s,p)=>s+p[1],0)/d.points.length;
+      const nl={id:uid(),name:`层位 ${String.fromCharCode(9312+ (st.project.layers.length%10))}`,
+        color:'#a5d6a7',weight:1,filled:false,points:d.points,holes:[],
+        attitude:{dip:20,dir:120},
+        label:{text:'新层位',fontSize:BASE_FONT,priority:2,visible:true,showAttitude:false,
+          pos:{x:cx,y:cy}}};
+      nl.label.text=nl.name;
+      setProject(p=>withRelaxedLabels({...p,layers:[...p.layers,nl]},nl.id));
+      setSelId(nl.id); notify('已添加层位,边界锚点可拖动改形');
+    }else if(d.target==='hole'&&d.layerId){
+      setProject(p=>({...p,layers:p.layers.map(l=>l.id===d.layerId
+        ?{...l,holes:[...l.holes,d.points]}:l)}));
+      notify('孔洞已加入,填色按外环-内环自动拆分');
+    }
+    setDraft(null);setMode('select');
+  };
+
+  /* ---------- 场景绘制(状态驱动全量同步) ---------- */
+  const draw=()=>{
+    const st=stateRef.current; if(!st||!stageRef.current)return;
+    const {project,selId,mode,vp,draft,calib}=st;
+    const stage=stageRef.current,L=layersRef.current;
+    stage.position({x:vp.x,y:vp.y});stage.scale({x:vp.scale,y:vp.scale});
+    Object.values(L).forEach(l=>l.destroyChildren());
+    const sw=1.4/vp.scale;
+
+    /* 图幅 */
+    L.page.add(new Konva.Rect({name:'page',x:0,y:0,width:WORLD_W,height:WORLD_H,
+      fill:'#ffffff',shadowColor:'#000',shadowBlur:18,shadowOpacity:0.25,listening:true}));
+
+    /* 比例网格 */
+    if(project.metersPerPixel){
+      const cands=[1,2,5,10,20,50,100,200,500,1000,2000];
+      const stepM=cands.find(m=>m/project.metersPerPixel>=70)||2000;
+      const px=stepM/project.metersPerPixel;
+      for(let x=0;x<=WORLD_W+1;x+=px){
+        L.grid.add(new Konva.Line({points:[x,0,x,WORLD_H],stroke:'#e3e8ec',strokeWidth:1/vp.scale,listening:false}));
+        L.grid.add(new Konva.Text({x:x+3,y:4,text:`${Math.round(x*project.metersPerPixel)}m`,
+          fontSize:10/vp.scale,fill:'#90a4ae',listening:false}));
+      }
+      for(let y=px;y<=WORLD_H+1;y+=px)
+        L.grid.add(new Konva.Line({points:[0,y,WORLD_W,y],stroke:'#e3e8ec',strokeWidth:1/vp.scale,listening:false}));
+    }
+
+    /* 底图草图 */
+    if(project.image){
+      const cache=imgRef.current;
+      if(cache.src!==project.image){
+        const im=new Image();
+        im.onload=()=>{cache.img=im;cache.src=project.image;draw();};
+        im.src=project.image;cache.src=project.image;
+      }
+      if(cache.img){
+        const fit=WORLD_W/cache.img.width;
+        L.image.add(new Konva.Image({image:cache.img,x:0,y:0,
+          scale:{x:fit*project.imageScale,y:fit*project.imageScale},
+          opacity:project.imageOpacity,listening:false}));
+      }
+    }
+
+    /* 填色:外环+内环,evenodd 自动拆分(自交边界同样按奇偶规则分区填) */
+    const ring=r=>'M'+r.map(p=>p[0].toFixed(1)+' '+p[1].toFixed(1)).join('L')+'Z';
+    for(const l of project.layers){
+      if(!l.filled||l.points.length<3)continue;
+      const data=[ring(l.points),...l.holes.map(ring)].join('');
+      L.fill.add(new Konva.Path({data,fill:l.color,opacity:0.8,
+        fillRule:'evenodd',listening:false,perfectDrawEnabled:false}));
+    }
+
+    /* 层位边界(矢量路径,可拖动改形) */
+    for(const l of project.layers){
+      const flat=l.points.flat();
+      const sel=l.id===selId;
+      const hitData=l.points.length>=3?[ring(l.points),...l.holes.map(ring)].join(''):null;
+      if(hitData){
+        const hit=new Konva.Path({data:hitData,fill:'rgba(0,0,0,0.002)',fillRule:'evenodd'});
+        hit.on('mousedown',e=>{
+          e.cancelBubble=true;
+          if(stateRef.current.mode==='fill'){
+            setProject(p=>({...p,layers:p.layers.map(x=>x.id===l.id?{...x,filled:!x.filled}:x)}));
+          }else setSelId(l.id);
+        });
+        L.bound.add(hit);
+      }
+      const line=new Konva.Line({points:flat,closed:true,
+        stroke:sel?'#d32f2f':'#37474f',strokeWidth:(sel?2.4:1.4)/vp.scale,
+        hitStrokeWidth:14/vp.scale,lineJoin:'round'});
+      line.on('mousedown',e=>{e.cancelBubble=true;setSelId(l.id);});
+      line.on('dblclick',e=>{ /* 双击边界插入锚点 */
+        e.cancelBubble=true;
+        const w=worldFromPointer();let bi=0,bd=Infinity,bq=null;
+        for(let i=0;i<l.points.length;i++){
+          const a=l.points[i],b=l.points[(i+1)%l.points.length];
+          const abx=b[0]-a[0],aby=b[1]-a[1],L2=abx*abx+aby*aby||1e-9;
+          const t=clamp(((w.x-a[0])*abx+(w.y-a[1])*aby)/L2,0,1);
+          const q=[a[0]+abx*t,a[1]+aby*t],d=(q[0]-w.x)**2+(q[1]-w.y)**2;
+          if(d<bd){bd=d;bi=i;bq=q;}
+        }
+        setProject(p=>({...p,layers:p.layers.map(x=>x.id===l.id
+          ?{...x,points:[...x.points.slice(0,bi+1),bq,...x.points.slice(bi+1)]}:x)}));
+      });
+      L.bound.add(line);
+      for(const h of l.holes)
+        L.bound.add(new Konva.Line({points:h.flat(),closed:true,stroke:'#8d6e63',
+          dash:[6,4],strokeWidth:1.2/vp.scale,listening:false}));
+      if(sel&&mode==='select'){
+        l.points.forEach((pt,i)=>{
+          const c=new Konva.Circle({x:pt[0],y:pt[1],radius:5.5/vp.scale,
+            fill:'#fff',stroke:'#d32f2f',strokeWidth:1.6/vp.scale});
+          c.on('mousedown',e=>{e.cancelBubble=true;
+            dragRef.current={type:'vertex',layerId:l.id,idx:i};});
+          c.on('contextmenu',e=>{ /* 右键删除锚点 */
+            e.evt.preventDefault();e.cancelBubble=true;
+            if(l.points.length>3)
+              setProject(p=>({...p,layers:p.layers.map(x=>x.id===l.id
+                ?{...x,points:x.points.filter((_,j)=>j!==i)}:x)}));
+          });
+          L.bound.add(c);
+        });
+      }
+    }
+
+    /* 绘制中的草稿 / 标定线 */
+    if(draft&&draft.points.length){
+      L.bound.add(new Konva.Line({points:draft.points.flat(),stroke:'#1565c0',
+        dash:[7,5],strokeWidth:1.6/vp.scale,listening:false}));
+      draft.points.forEach(pt=>L.bound.add(new Konva.Circle({x:pt[0],y:pt[1],
+        radius:4/vp.scale,fill:'#1565c0',listening:false})));
+    }
+    if(calib&&calib.p1){
+      const pts=calib.p2?[calib.p1,calib.p2]:[calib.p1];
+      if(calib.p2)L.bound.add(new Konva.Line({points:[calib.p1.x,calib.p1.y,calib.p2.x,calib.p2.y],
+        stroke:'#8e24aa',strokeWidth:2/vp.scale,listening:false}));
+      pts.forEach(p=>L.bound.add(new Konva.Circle({x:p.x,y:p.y,radius:5/vp.scale,
+        fill:'#8e24aa',listening:false})));
+    }
+
+    /* 标注:引线绕障 + 端点吸附边界 + 产状箭头 */
+    const vis=project.layers.filter(l=>l.label.visible);
+    const rects={};
+    vis.forEach(l=>{const m=measureLabel(l);
+      rects[l.id]={x:l.label.pos.x-m.w/2,y:l.label.pos.y-m.h/2,w:m.w,h:m.h};});
+    for(const l of vis){
+      const m=measureLabel(l), r=rects[l.id];
+      const anchor=l.points.length>=3?nearestOnPoly(l.points,l.label.pos):l.label.pos;
+      const obstacles=vis.filter(o=>o.id!==l.id).map(o=>{
+        const or=rects[o.id];return{x:or.x-6,y:or.y-6,w:or.w+12,h:or.h+12};});
+      const route=routeLeader(r,anchor,obstacles);
+      const flat=[];route.forEach(p=>flat.push(p.x,p.y));
+      L.label.add(new Konva.Line({points:flat,stroke:'#546e7a',
+        strokeWidth:1.3/vp.scale,lineJoin:'round',listening:false}));
+      L.label.add(new Konva.Circle({x:anchor.x,y:anchor.y,radius:3/vp.scale,
+        fill:'#546e7a',listening:false}));
+      if(l.label.showAttitude){ /* 箭头角度跟随坡面产状 */
+        const v=dirVec(l.attitude.dir), len=30+l.attitude.dip*0.7;
+        L.label.add(new Konva.Arrow({
+          points:[anchor.x,anchor.y,anchor.x+v.x*len,anchor.y+v.y*len],
+          pointerLength:9,pointerWidth:8,
+          fill:'#c62828',stroke:'#c62828',strokeWidth:2.2/vp.scale,listening:false}));
+      }
+      const g=new Konva.Group({x:r.x,y:r.y});
+      const selB=l.id===selId;
+      g.add(new Konva.Rect({width:m.w,height:m.h,fill:'rgba(255,255,252,0.96)',
+        stroke:selB?'#1565c0':'#78909c',strokeWidth:(selB?2:1)/vp.scale,cornerRadius:3}));
+      const lines=labelLines(l);let ty=5;
+      for(const ln of lines){
+        g.add(new Konva.Text({x:0,y:ty,width:m.w,align:'center',text:ln.text,
+          fontSize:ln.size,fontStyle:ln.bold?'bold':'normal',fill:ln.color,listening:false}));
+        ty+=ln.size*1.3;
+      }
+      g.on('mousedown',e=>{
+        e.cancelBubble=true;setSelId(l.id);
+        const w=worldFromPointer();
+        dragRef.current={type:'label',id:l.id,ox:w.x-l.label.pos.x,oy:w.y-l.label.pos.y};
+      });
+      L.label.add(g);
+    }
+    Object.values(L).forEach(l=>l.batchDraw());
+  };
+  useEffect(draw);
+
+  const cursor=mode==='draw'||mode==='calibrate'?'crosshair':mode==='fill'?'fillcur':'';
+  return <div className={'canvasWrap '+cursor}>
+    <div ref={boxRef} style={{position:'absolute',inset:0}} />
+    {mode==='draw'&&<div className="calibBar">
+      <span>{draft&&draft.target==='hole'?'绘制孔洞':'添加层位'}:单击加点,双击或</span>
+      <button onClick={finishDraw}>完成</button><span>结束,Esc 取消</span>
+      <button onClick={()=>{setDraft(null);setMode('select');}}>取消</button>
+    </div>}
+    {mode==='calibrate'&&calib&&calib.p1&&calib.p2&&<CalibForm calib={calib}
+      onOk={m=>{const d=Math.hypot(calib.p2.x-calib.p1.x,calib.p2.y-calib.p1.y);
+        setProject(p=>({...p,metersPerPixel:m/d}));
+        setCalib({p1:null,p2:null});setMode('select');notify('比例已标定:'+m+'m');}}
+      onCancel={()=>{setCalib({p1:null,p2:null});setMode('select');}}/>}
+  </div>;
+}
+function CalibForm({calib,onOk,onCancel}){
+  const [v,setV]=useState('100');
+  const d=Math.hypot(calib.p2.x-calib.p1.x,calib.p2.y-calib.p1.y);
+  return <div className="calibBar">
+    <span>两点间距 {Math.round(d)} px =</span>
+    <input value={v} onChange={e=>setV(e.target.value)} />
+    <span>米</span>
+    <button className="on" onClick={()=>{const m=parseFloat(v);if(m>0)onOk(m);}}>确定</button>
+    <button onClick={onCancel}>取消</button>
+  </div>;
+}
+
+/* ---------------- 主界面 ---------------- */
+function App(){
+  const [project,setProject]=useState(()=>loadStored()||sampleProject());
+  const [selId,setSelId]=useState(null);
+  const [mode,setMode]=useState('select');
+  const [vp,setVp]=useState({x:0,y:0,scale:0.6});
+  const [draft,setDraft]=useState(null);
+  const [calib,setCalib]=useState({p1:null,p2:null});
+  const [showExp,setShowExp]=useState(false);
+  const [showImp,setShowImp]=useState(false);
+  const [impText,setImpText]=useState('');
+  const [msg,setMsg]=useState('');
+  const imgInput=useRef(null), jsonInput=useRef(null);
+  const notify=t=>{setMsg(t);setTimeout(()=>setMsg(''),4000);};
+
+  useEffect(()=>{ /* 自动保存,关掉再打开还能接着改 */
+    const t=setTimeout(()=>{try{localStorage.setItem(STORE_KEY,JSON.stringify(project));}catch(e){}},500);
+    return ()=>clearTimeout(t);
+  },[project]);
+  useEffect(()=>{
+    const h=e=>{if(e.key==='Escape'){setDraft(null);setCalib({p1:null,p2:null});setMode('select');}};
+    window.addEventListener('keydown',h);return()=>window.removeEventListener('keydown',h);
+  },[]);
+
+  const sel=project.layers.find(l=>l.id===selId);
+  const updSel=fn=>setProject(p=>({...p,layers:p.layers.map(l=>l.id===selId?fn(l):l)}));
+
+  const startDraw=target=>{
+    if(target==='hole'&&!selId){notify('请先在左侧选中一个层位');return;}
+    setDraft({target,layerId:target==='hole'?selId:null,points:[]});
+    setMode('draw');
+  };
+  const doImport=text=>{
+    try{
+      const p=JSON.parse(text);
+      if(!p||!Array.isArray(p.layers))throw 0;
+      p.layers.forEach(l=>{l.holes=l.holes||[];l.label=l.label||{};});
+      setProject(withRelaxedLabels(p,null));
+      setShowImp(false);setImpText('');notify('挂图已载入,层位/色块/标注/引线都在,可继续编辑');
+    }catch(e){notify('JSON 无法解析,请检查内容');}
+  };
+  const fitView=()=>{
+    const box=document.querySelector('.canvasWrap');if(!box)return;
+    const r=box.getBoundingClientRect();
+    const s=Math.min((r.width-40)/WORLD_W,(r.height-40)/WORLD_H);
+    setVp({scale:s,x:(r.width-WORLD_W*s)/2,y:(r.height-WORLD_H*s)/2});
+  };
+
+  const modeBtn=(m,label,title)=>
+    <button className={mode===m?'on':''} title={title} onClick={()=>{
+      if(mode===m){setMode('select');setDraft(null);setCalib({p1:null,p2:null});}
+      else{
+        setMode(m);
+        if(m==='calibrate')setCalib({p1:null,p2:null});
+        if(m!=='draw')setDraft(null);
+      }
+    }}>{label}</button>;
+
+  return <div className="app">
+    <header>
+      <span className="title">沟坡剖面挂图排版</span>
+      <button onClick={()=>imgInput.current.click()}>导入草图</button>
+      <input ref={imgInput} type="file" accept="image/*" style={{display:'none'}}
+        onChange={e=>{const f=e.target.files[0];if(!f)return;
+          const r=new FileReader();r.onload=()=>{
+            setProject(p=>({...p,image:r.result}));notify('草图已按图幅比例铺入,可标定比例');};
+          r.readAsDataURL(f);e.target.value='';}}/>
+      {modeBtn('calibrate','标定比例','在图上点两个已知距离的点')}
+      <span className="sep"/>
+      <button className={mode==='draw'&&draft&&draft.target==='layer'?'on':''}
+        onClick={()=>startDraw('layer')}>添加层位</button>
+      {modeBtn('fill','填色模式','点击层位内部切换填色')}
+      <span className="sep"/>
+      <button onClick={()=>setShowExp(true)}>导出</button>
+      <button onClick={()=>setShowImp(true)}>导入</button>
+      <button onClick={()=>{setProject(sampleProject());setSelId(null);notify('已恢复示例');}}>恢复示例</button>
+      <span className="sep"/>
+      <button onClick={()=>setVp(v=>({...v,scale:clamp(v.scale/1.25,0.08,10)}))}>−</button>
+      <span style={{minWidth:44,textAlign:'center'}}>{Math.round(vp.scale*100)}%</span>
+      <button onClick={()=>setVp(v=>({...v,scale:clamp(v.scale*1.25,0.08,10)}))}>+</button>
+      <button onClick={fitView}>适应图幅</button>
+    </header>
+
+    <div className="body">
+      <aside>
+        <h3>层位列表</h3>
+        {project.layers.map(l=>
+          <div key={l.id} className={'lrow'+(l.id===selId?' sel':'')} onClick={()=>setSelId(l.id)}>
+            <input type="color" value={l.color} onClick={e=>e.stopPropagation()}
+              onChange={e=>setProject(p=>({...p,layers:p.layers.map(x=>x.id===l.id?{...x,color:e.target.value}:x)}))}/>
+            <span className="nm">{l.name}</span>
+            <span className="tag">{l.filled?'已填':'未填'}</span>
+          </div>)}
+        <div className="hint">
+          操作提示:<br/>
+          ·「添加层位」沿草图单击描边,双击闭合<br/>
+          · 选中层位后拖动红色锚点改形,双击边界加点,右键锚点删点<br/>
+          · 填色模式下点层位内部填/清色,自交与孔洞自动分环填充<br/>
+          · 拖动标注,邻近标注按优先级让位,引线自动绕开<br/>
+          · 滚轮缩放,空白处拖动平移
+        </div>
+        {project.image&&<div>
+          <h3 style={{marginTop:10}}>底图</h3>
+          <div className="field"><label>不透明度</label>
+            <input type="range" min="0.05" max="1" step="0.05" value={project.imageOpacity}
+              onChange={e=>setProject(p=>({...p,imageOpacity:+e.target.value}))}/></div>
+          <div className="field"><label>缩放</label>
+            <input type="range" min="0.2" max="3" step="0.05" value={project.imageScale}
+              onChange={e=>setProject(p=>({...p,imageScale:+e.target.value}))}/></div>
+          <button className="warn" onClick={()=>setProject(p=>({...p,image:null}))}>移除底图</button>
+        </div>}
+      </aside>
+
+      <Board project={project} setProject={setProject} selId={selId} setSelId={setSelId}
+        mode={mode} setMode={setMode} vp={vp} setVp={setVp}
+        draft={draft} setDraft={setDraft} calib={calib} setCalib={setCalib} notify={notify}/>
+
+      <aside className="right">
+        {!sel&&<div className="hint">在左侧列表或画布中点击层位边界,查看和编辑层位属性。</div>}
+        {sel&&<div>
+          <h3>层位属性</h3>
+          <div className="field"><label>名称</label>
+            <input type="text" value={sel.name} onChange={e=>{
+              const v=e.target.value;
+              updSel(l=>({...l,name:v,label:{...l.label,text:v}}));
+            }}/></div>
+          <div className="field"><label>填色</label>
+            <button className={sel.filled?'on':''} style={{flex:1}}
+              onClick={()=>updSel(l=>({...l,filled:!l.filled}))}>{sel.filled?'已填色(点击清除)':'未填色(点击填色)'}</button></div>
+          <div className="field"><label>层位权重</label>
+            <input type="number" min="0.3" max="3" step="0.1" value={sel.weight}
+              onChange={e=>{const w=clamp(parseFloat(e.target.value)||1,0.3,3);
+                setProject(p=>reflowFonts({...p,layers:p.layers.map(l=>l.id===selId?{...l,weight:w}:l)},selId));}}/>
+          </div>
+          <h3>坡度坡向标注</h3>
+          <div className="field"><label>显示产状</label>
+            <button className={sel.label.showAttitude?'on':''} style={{flex:1}}
+              onClick={()=>{updSel(l=>({...l,label:{...l.label,showAttitude:!l.label.showAttitude}}));
+                setProject(p=>withRelaxedLabels(p,null));}}>
+              {sel.label.showAttitude?'已挂(点击摘下)':'未挂(点击挂上)'}</button></div>
+          <div className="field"><label>坡度 °</label>
+            <input type="number" min="0" max="90" value={sel.attitude.dip}
+              onChange={e=>updSel(l=>({...l,attitude:{...l.attitude,dip:clamp(+e.target.value||0,0,90)}}))}/></div>
+          <div className="field"><label>坡向 °</label>
+            <input type="number" min="0" max="359" value={sel.attitude.dir}
+              onChange={e=>updSel(l=>({...l,attitude:{...l.attitude,dir:clamp(+e.target.value||0,0,359)}}))}/>
+          </div>
+          <div className="hint">当前:{sel.attitude.dip}°∠{compass(sel.attitude.dir)}({sel.attitude.dir}°),箭头随产状旋转</div>
+          <h3>标注样式</h3>
+          <div className="field"><label>字号</label>
+            <input type="number" min="8" max="96" value={sel.label.fontSize}
+              onChange={e=>{const fs=clamp(+e.target.value||BASE_FONT,8,96);
+                setProject(p=>reflowFonts({...p,layers:p.layers.map(l=>l.id===selId
+                  ?{...l,label:{...l.label,fontSize:fs}}:l)},selId));}}/>
+          </div>
+          <div className="field"><label>避让优先级</label>
+            <input type="number" min="1" max="5" value={sel.label.priority}
+              onChange={e=>{const pr=clamp(+e.target.value||2,1,5);
+                setProject(p=>withRelaxedLabels({...p,layers:p.layers.map(l=>l.id===selId
+                  ?{...l,label:{...l.label,priority:pr}}:l)},null));}}/>
+          </div>
+          <div className="field"><label>标注显隐</label>
+            <button style={{flex:1}} onClick={()=>{updSel(l=>({...l,label:{...l.label,visible:!l.label.visible}}));
+              setProject(p=>withRelaxedLabels(p,null));}}>
+              {sel.label.visible?'隐藏标注':'显示标注'}</button></div>
+          <h3>孔洞 / 层位</h3>
+          <div className="field"><button style={{flex:1}} onClick={()=>startDraw('hole')}>绘制孔洞(透镜体)</button></div>
+          {sel.holes.map((h,i)=>
+            <div className="field" key={i}><label>孔洞 {i+1}</label>
+              <button className="warn" style={{flex:1}} onClick={()=>
+                updSel(l=>({...l,holes:l.holes.filter((_,j)=>j!==i)}))}>删除</button></div>)}
+          <div className="field"><button className="warn" style={{flex:1}} onClick={()=>{
+            setProject(p=>({...p,layers:p.layers.filter(l=>l.id!==selId)}));
+            setSelId(null);}}>删除该层位</button></div>
+        </div>}
+      </aside>
+    </div>
+
+    <footer>
+      <span>模式:{mode==='select'?'选择/拖动':mode==='draw'?'描边绘制':mode==='fill'?'填色':'比例标定'}</span>
+      <span>比例:{project.metersPerPixel?('1px = '+project.metersPerPixel.toFixed(3)+' m'):'未标定'}</span>
+      <span>层位 {project.layers.length} 个</span>
+      {msg&&<span className="msg">{msg}</span>}
+    </footer>
+
+    {showExp&&<div className="modalMask" onClick={()=>setShowExp(false)}>
+      <div className="modal" onClick={e=>e.stopPropagation()}>
+        <h3>导出挂图(复制全部 JSON 交给同事,对方用「导入」即可接着改)</h3>
+        <textarea readOnly value={JSON.stringify(project)}
+          onFocus={e=>e.target.select()}/>
+        <div className="row">
+          <button onClick={e=>{
+            const ta=e.target.closest('.modal').querySelector('textarea');
+            ta.select();
+            try{navigator.clipboard.writeText(ta.value).then(()=>notify('已复制到剪贴板'),()=>document.execCommand('copy'));}
+            catch(_){document.execCommand('copy');}
+            notify('已复制到剪贴板');
+          }}>复制 JSON</button>
+          <button onClick={()=>setShowExp(false)}>关闭</button>
+        </div>
+      </div>
+    </div>}
+
+    {showImp&&<div className="modalMask" onClick={()=>setShowImp(false)}>
+      <div className="modal" onClick={e=>e.stopPropagation()}>
+        <h3>导入挂图(粘贴 JSON,或选择之前导出的 .json 文件)</h3>
+        <textarea placeholder='{"name":...,"layers":[...]}' value={impText}
+          onChange={e=>setImpText(e.target.value)}/>
+        <div className="row">
+          <button onClick={()=>jsonInput.current.click()}>选择文件…</button>
+          <input ref={jsonInput} type="file" accept=".json,application/json" style={{display:'none'}}
+            onChange={e=>{const f=e.target.files[0];if(!f)return;
+              const r=new FileReader();r.onload=()=>doImport(r.result);r.readAsText(f);
+              e.target.value='';}}/>
+          <button className="on" onClick={()=>doImport(impText)}>导入</button>
+          <button onClick={()=>setShowImp(false)}>取消</button>
+        </div>
+      </div>
+    </div>}
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
