@@ -1,0 +1,975 @@
+<title>推币机推板传动机构 · PlayCanvas</title>
+<meta name="viewport-fit" content="cover">
+<style>
+:root{
+  --bg:#0e141b; --panel:rgba(20,28,38,.82); --panel2:rgba(30,42,56,.9);
+  --fg:#e8eef5; --sub:#9db0c3; --line:rgba(255,255,255,.12);
+  --accent:#ff9d2e; --cyan:#39d6ff; --ok:#4ade80; --warn:#ff5470;
+  --sel:#ffd54a;
+}
+@media (prefers-color-scheme: dark){ :root{ color-scheme:dark } }
+:root[data-theme="dark"]{ color-scheme:dark }
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    --bg:#dfe7ee; --panel:rgba(245,248,251,.88); --panel2:rgba(255,255,255,.95);
+    --fg:#16222e; --sub:#51657a; --line:rgba(0,0,0,.14);
+    --accent:#d97706; --cyan:#0284c7; --ok:#16a34a; --warn:#e11d48; --sel:#b45309;
+  }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);
+  font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;font-size:13px}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.wrap{position:fixed;inset:0;pointer-events:none;
+  padding-left:max(12px,env(safe-area-inset-left,0));padding-right:max(12px,env(safe-area-inset-right,0));
+  padding-top:max(10px,env(safe-area-inset-top,0));padding-bottom:max(10px,env(safe-area-inset-bottom,0));
+  display:flex;flex-direction:column;gap:8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  box-shadow:0 6px 24px rgba(0,0,0,.25)}
+#top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap}
+#title{padding:10px 14px;max-width:430px}
+#title h1{font-size:15px;margin:0 0 4px;letter-spacing:.5px}
+#title p{margin:2px 0;color:var(--sub);font-size:12px;line-height:1.5}
+#title b{color:var(--accent)}
+#readouts{padding:10px 12px;min-width:250px;font-variant-numeric:tabular-nums}
+#readouts h3{margin:0 0 6px;font-size:12px;color:var(--sub);font-weight:600}
+.ro{display:flex;justify-content:space-between;gap:14px;padding:2px 0}
+.ro span:first-child{color:var(--sub)}
+.ro span:last-child{font-weight:600}
+#selinfo{padding:8px 12px;margin-top:6px;border-top:1px solid var(--line);display:none}
+#selinfo.on{display:block}
+#chainhint{display:flex;gap:4px;margin-top:6px;flex-wrap:wrap}
+.chip{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--sub)}
+.chip.act{color:#04121c;background:var(--cyan);border-color:transparent;font-weight:700}
+.chip.sel{color:#1a1400;background:var(--sel);border-color:transparent;font-weight:700}
+#banner{align-self:center;background:rgba(255,84,112,.92);color:#fff;padding:9px 18px;border-radius:999px;
+  font-weight:700;display:none;letter-spacing:.5px;box-shadow:0 4px 18px rgba(255,84,112,.45)}
+#banner.on{display:block}
+#panelhint{position:absolute;top:38%;right:max(16px,env(safe-area-inset-right,0));
+  background:var(--panel2);border:1px solid var(--accent);color:var(--accent);
+  padding:8px 12px;border-radius:10px;font-weight:700;animation:pulse 1.6s infinite;max-width:170px}
+#panelhint.gone{display:none}
+@keyframes pulse{0%,100%{transform:translateX(0)}50%{transform:translateX(8px)}}
+#bottom{margin-top:auto}
+#timeline{padding:8px 14px 4px;display:flex;align-items:center;gap:10px}
+#timeline input[type=range]{flex:1;accent-color:var(--accent)}
+#tlabel{font-variant-numeric:tabular-nums;color:var(--sub);white-space:nowrap;min-width:118px;text-align:right}
+#controls{padding:10px 12px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
+.grp{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.grp label{color:var(--sub);margin-right:2px}
+button{pointer-events:auto;background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+  border-radius:9px;padding:7px 11px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap}
+button:hover{border-color:var(--accent);color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#1d1200}
+button.toggled{background:var(--cyan);border-color:var(--cyan);color:#04121c}
+button.danger.toggled{background:var(--warn);border-color:var(--warn);color:#fff}
+input[type=range]{pointer-events:auto;accent-color:var(--accent);width:110px}
+.val{min-width:62px;font-variant-numeric:tabular-nums;font-weight:600}
+.sep{width:1px;background:var(--line);align-self:stretch}
+#jamForce{color:var(--ok);font-weight:700}
+@media (max-width:640px){
+  #readouts{min-width:0;width:100%}
+  .sep{display:none}
+  #controls{gap:8px}
+}
+</style>
+
+<canvas id="c"></canvas>
+
+<div class="wrap">
+  <div id="top">
+    <div id="title" class="card">
+      <h1>推币机推板传动机构（手柄 · 凸轮 · 连杆 · 推板）</h1>
+      <p>① 拖动 <b>右侧板</b>（或双击）打开机壳，查看内部传动链</p>
+      <p>② 点击传动链任一零件选中，高亮动力传递方向；空白处拖动旋转视角，滚轮缩放</p>
+      <p>③ 可直接拖动 <b>手柄轮</b> 转动；空格键播放/暂停，←/→ 单帧</p>
+    </div>
+    <div>
+      <div id="readouts" class="card">
+        <h3>实时参数（随时间轴逐帧还原）</h3>
+        <div class="ro"><span>手柄角度 θh</span><span id="r-th">0.0°</span></div>
+        <div class="ro"><span>凸轮转角 θc</span><span id="r-tc">0.0°</span></div>
+        <div class="ro"><span>连杆长度 L</span><span id="r-L">1550 mm</span></div>
+        <div class="ro"><span>推板位移 s</span><span id="r-x">0 mm</span></div>
+        <div class="ro"><span>理论行程（e 与 L 共同决定）</span><span id="r-stroke">— mm</span></div>
+        <div class="ro"><span>凸轮角速度</span><span id="r-w">0 °/s</span></div>
+        <div class="ro"><span>连杆受力</span><span id="jamForce">0 N</span></div>
+        <div class="ro"><span>翻落币数</span><span id="r-fallen">0</span></div>
+        <div id="selinfo">
+          <div style="font-weight:700">选中：<span id="selname">—</span></div>
+          <div id="chainhint"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="banner">⚠ 卡死：推板顶住卡币，连杆受力升高，凸轮被拖慢 —— 单步后退 / 回拖时间轴查看回退过程</div>
+  <div id="panelhint">拖动侧板 →<br>打开机壳</div>
+
+  <div id="bottom">
+    <div id="timeline" class="card">
+      <span style="color:var(--sub)">时间轴</span>
+      <input id="scrub" type="range" min="0" max="0" value="0" step="1">
+      <span id="tlabel">帧 0 / 0 · 0.00 s</span>
+    </div>
+    <div id="controls" class="card">
+      <div class="grp">
+        <button id="b-play" class="primary">⏸ 暂停</button>
+        <button id="b-slow">慢动作 1×</button>
+        <button id="b-back">⏮ 单步后退</button>
+        <button id="b-fwd">单步前进 ⏭</button>
+        <button id="b-reset">↺ 重置</button>
+      </div>
+      <div class="sep"></div>
+      <div class="grp">
+        <button id="b-auto" class="toggled">自动旋转：开</button>
+        <button id="b-turn">转一圈</button>
+      </div>
+      <div class="sep"></div>
+      <div class="grp">
+        <label>偏心量 e</label><input id="s-e" type="range" min="100" max="420" step="5" value="280"><span class="val" id="v-e">280</span>
+      </div>
+      <div class="grp">
+        <label>连杆长度 L</label><input id="s-L" type="range" min="1000" max="2000" step="10" value="1550"><span class="val" id="v-L">1550</span>
+      </div>
+      <div class="sep"></div>
+      <div class="grp">
+        <button id="b-jam" class="danger">预置卡死：关</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/playcanvas@1.77.0/build/playcanvas.min.js"></script>
+<script>
+"use strict";
+/* =====================================================================
+ * 推币机推板传动机构
+ * 运动学/动力学：偏置滑块-曲柄（手柄→扭转弹簧→凸轮→连杆弹簧→推板）
+ * 坐标系：X 左右，Y 上，Z 前后（+Z 朝向币道口/观察者）
+ * =================================================================== */
+const DEG = 180 / Math.PI;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function wrapPi(a){ while(a > Math.PI) a -= Math.PI*2; while(a < -Math.PI) a += Math.PI*2; return a; }
+function mulberry32(seed){ return function(){ seed|=0; seed=seed+0x6D2B79F5|0; let t=Math.imul(seed^seed>>>15,1|seed); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+
+/* ---------------- 几何与物理常量 ---------------- */
+const W2 = 1.6;                 // 机台半宽
+const Z_BACK = -1.7, Z_EDGE = 0.75;
+const DECK_TOP = -0.72;         // 台面高度
+/* 驱动机构布置在左侧传动腔（推板侧置驱动，避免大板遮挡传动链） */
+const X_MECH = -1.18;           // 凸轮/连杆所在的 X 平面
+const YC = -0.58, ZC = -1.35;   // 凸轮中心（落在观察口高度内，关墙时被左墙遮住）
+const YP = -0.82;               // 推板销高度（贴近台面）
+const H_OFF = YC - YP;          // 偏置 h = 0.24
+const FACE_OFF = 0.06;          // 推板销到推板前面的 z 偏移
+const COIN_R = 0.105, N_COIN = 15, JAM_R = 0.115;
+const COIN_Y = DECK_TOP + COIN_R;   // 币在台面上的中心高度
+const COIN_XMIN = -0.55, COIN_XMAX = 1.35;  // 币堆活动区（避开左侧传动腔）
+const JAM_X = 0.4;                          // 卡死币的 x 位置（币堆区内）
+const SIM_H = 1/120, SNAP_EVERY = 2;          // 120Hz 物理，60Hz 快照
+const RING_CAP = 60*60;                        // 60 秒环缓冲
+const I_CAM = 0.12;
+const K_T = 26, C_T = 2.2;                     // 手柄-凸轮扭转弹簧/阻尼
+const BEARING_FRIC = 1.1;                       // 凸轮轴承库仑+粘性摩擦（卡死时把凸轮拖住）
+const K_JAM = 14000, C_JAM = 160;               // 卡死硬挡反力（受控刚度，120Hz 稳定）
+const JAM_INTRUSION = 0.035;                   // 卡币相对最大行程的侵入量（m），保证顶住
+const OMEGA_H = 1.3;                            // 手柄目标角速度 rad/s
+const K_COIN = 9000, C_COIN = 22;
+
+/* ---------------- 仿真状态 ---------------- */
+const S = {
+  th: Math.PI, tc: Math.PI, wc: 0, wh: 0,
+  xp: 0, vp: 0, e: 0.28, L: 1.55,
+  panel: 0, panelTarget: 0, jam: false, fallen: 0,
+  jamZ: 0, rodForce: 0, peakForce: 0, jamWarn: false,
+  auto: true, manualTarget: null,
+  coins: []
+};
+function pinCam(theta){ return { x: X_MECH, y: YC + S.e*Math.sin(theta), z: ZC + S.e*Math.cos(theta) }; }
+function xFree(theta){
+  const A = pinCam(theta), dy = A.y - YP;
+  return A.z + Math.sqrt(Math.max(1e-6, S.L*S.L - dy*dy));
+}
+function strokeOf(e, L){
+  const a = (L+e)*(L+e) - H_OFF*H_OFF, b = (L-e)*(L-e) - H_OFF*H_OFF;
+  return Math.sqrt(Math.max(0,a)) - Math.sqrt(Math.max(0,b));
+}
+function maxReach(e, L){ return ZC + Math.sqrt(Math.max(0,(L+e)*(L+e) - H_OFF*H_OFF)); }
+S.xp = xFree(S.th);
+S.jamZ = maxReach(S.e, S.L) + FACE_OFF + JAM_R - JAM_INTRUSION;
+
+/* ---------------- 币初始化 ---------------- */
+const COIN_M = 0.012;
+function resetCoins(){
+  const rnd = mulberry32(44689);
+  S.coins.length = 0;
+  const face0 = S.xp + FACE_OFF + COIN_R + 0.04;
+  let id = 0;
+  for(let row=0; row<3; row++){
+    const perRow = 5;
+    const off = (row % 2) * 0.21;
+    const span = COIN_XMAX - COIN_XMIN, step = span/(perRow-1);
+    for(let col=0; col<perRow; col++){
+      const x = COIN_XMIN + off + col*step + (rnd()-0.5)*0.04;
+      const z = face0 + 0.13 + row*0.19 + (rnd()-0.5)*0.04;
+      S.coins.push({ id: id++, x, z, vx:0, vz:0, state:0, fall:0, y:COIN_Y, rot:0 });
+    }
+  }
+}
+resetCoins();
+
+/* =====================================================================
+ * PlayCanvas 场景
+ * =================================================================== */
+const canvas = document.getElementById('c');
+const app = new pc.Application(canvas, {
+  mouse: new pc.Mouse(canvas),
+  touch: new pc.TouchDevice(canvas),
+  keyboard: new pc.Keyboard(window)
+});
+app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
+app.setCanvasResolution(pc.RESOLUTION_AUTO);
+window.addEventListener('resize', () => app.resize());
+app.scene.ambientLight = new pc.Color(0.55, 0.58, 0.62);
+
+function mat(color, rough, metal, emis){
+  const m = new pc.StandardMaterial();
+  m.diffuse = new pc.Color(color[0], color[1], color[2]);
+  m.useMetalness = true;
+  m.metalness = metal ?? 0.3; m.roughness = rough ?? 0.6;
+  if(emis) m.emissive = new pc.Color(emis[0], emis[1], emis[2]);
+  m.update(); return m;
+}
+const M = {
+  cabinet: mat([0.16,0.28,0.34], 0.55, 0.55),
+  cabinetDark: mat([0.09,0.15,0.2], 0.7, 0.4),
+  deck: mat([0.22,0.32,0.38], 0.75, 0.2),
+  panel: mat([0.95,0.55,0.12], 0.45, 0.5),
+  handle: mat([0.85,0.22,0.22], 0.4, 0.6),
+  grip: mat([0.12,0.12,0.14], 0.8, 0.1),
+  brass: mat([0.83,0.62,0.25], 0.35, 0.85),
+  steel: mat([0.45,0.55,0.65], 0.28, 0.9),
+  plate: mat([0.2,0.75,0.55], 0.45, 0.5),
+  gold: mat([0.95,0.78,0.25], 0.25, 0.95),
+  jam: mat([0.95,0.15,0.25], 0.4, 0.7),
+  floor: mat([0.07,0.09,0.12], 0.9, 0.1),
+  lip: mat([0.2,0.34,0.42], 0.5, 0.6)
+};
+function box(name, material, x,y,z, sx,sy,sz, parent){
+  const e = new pc.Entity(name);
+  e.addComponent('render', { type:'box', material });
+  e.setPosition(x,y,z); e.setLocalScale(sx,sy,sz);
+  (parent||app.root).addChild(e); return e;
+}
+function cyl(name, material, x,y,z, sx,sy,sz, parent){
+  const e = new pc.Entity(name);
+  e.addComponent('render', { type:'cylinder', material });
+  e.setPosition(x,y,z); e.setLocalScale(sx,sy,sz);
+  (parent||app.root).addChild(e); return e;
+}
+
+/* 灯光与相机 */
+const light = new pc.Entity('dirLight');
+light.addComponent('light', { type:'directional', color:new pc.Color(1,0.97,0.9), intensity:1.1 });
+light.setEulerAngles(35, -40, 25); app.root.addChild(light);
+const fill = new pc.Entity('fill');
+fill.addComponent('light', { type:'point', color:new pc.Color(0.5,0.7,1), intensity:0.5, range:9 });
+fill.setPosition(-3, 2.5, 2); app.root.addChild(fill);
+
+const camRig = { yaw: -0.85, pitch: 0.46, dist: 5.1, target: new pc.Vec3(-0.1,-0.3,-0.25) };
+const camera = new pc.Entity('cam');
+camera.addComponent('camera', { fov:50, near:0.05, far:60, clearColor:new pc.Color(0.10,0.13,0.17) });
+app.root.addChild(camera);
+function syncCamera(){
+  const cp = Math.cos(camRig.pitch);
+  camera.setPosition(
+    camRig.target.x + camRig.dist*cp*Math.sin(camRig.yaw),
+    camRig.target.y + camRig.dist*Math.sin(camRig.pitch),
+    camRig.target.z + camRig.dist*cp*Math.cos(camRig.yaw)
+  );
+  camera.lookAt(camRig.target.x, camRig.target.y, camRig.target.z);
+}
+syncCamera();
+
+/* ---------------- 机台外壳 ---------------- */
+box('floor', M.floor, 0,-1.18,-0.3, 9,0.08, 9);
+box('deck', M.deck, 0,-0.78,-0.4, 3.3,0.12,2.6);                 // 台面板（机构在其上方）
+box('backWall', M.cabinet, 0,-0.55,Z_BACK, 3.3,1.05,0.12);
+/* 左侧整块墙做成可下滑门：侧板关闭时为完整外壳，打开时下沉露出传动腔观察口 */
+box('leftWallA', M.cabinet, -W2-0.02,-0.4,Z_BACK+0.3, 0.12,0.76,0.6);
+box('leftWallB', M.cabinet, -W2-0.02,-0.4,Z_EDGE-0.18, 0.12,0.76,0.46);
+const chamberDoor = box('chamberDoor', M.cabinet, -W2-0.02,-0.55,-0.42, 0.12,0.82,1.5);
+box('frontWall', M.cabinetDark, 0,-0.62,Z_EDGE+0.18, 3.3,0.95,0.12);
+box('bottom', M.cabinetDark, 0,-1.08,-0.4, 3.3,0.1,2.6);
+box('lipL', M.lip, -1.15,0.02,Z_EDGE, 0.85,0.12,0.1);
+box('lipR', M.lip,  1.15,0.02,Z_EDGE, 0.85,0.12,0.1);
+/* 顶盖（侧板打开前遮住内部，呼应“先看见机台外壳”），只盖后半部，前半部敞开供俯视观察 */
+box('topCover', M.cabinet, 0.45,0.02,Z_BACK+0.42, 2.3,0.09,0.85);
+box('topRailFront', M.cabinet, 0,0.02,Z_EDGE, 3.3,0.09,0.1);
+
+/* 可拖开的右侧板：铰链在右后角，绕 Y 向外（+X 方向）开，让出右前视角 */
+const panelHinge = new pc.Entity('panelHinge');
+panelHinge.setPosition(W2+0.02, -0.55, Z_BACK);
+app.root.addChild(panelHinge);
+const sidePanel = box('sidePanel', M.panel, 0,0,1.3, 0.1,1.02,2.6, panelHinge);
+box('panelHandle', M.grip, 0.07,0.1,1.35, 0.06,0.12,0.5, panelHinge);
+
+/* ---------------- 传动链 ---------------- */
+const chainRoots = [];
+/* 手柄（轴端手轮，绕 X） */
+const handleG = new pc.Entity('handleG');
+handleG.setPosition(-W2-0.22, YC, ZC); app.root.addChild(handleG);
+cyl('wheel', M.handle, 0,0,0, 0.56,0.1,0.56, handleG);
+cyl('wheelHub', M.steel, 0,0,0, 0.16,0.16,0.16, handleG);
+const grip = cyl('grip', M.grip, 0,0,0.22, 0.09,0.18,0.09, handleG);
+box('handleMarker', M.grip, 0, 0.245, 0, 0.13,0.05,0.05, handleG);
+cyl('shaftH', M.steel, 0.24,0,0, 0.42,0.06,0.06, handleG);  // 手柄-凸轮连接轴（随 θh）
+handleG.userData = { chain: 0 }; chainRoots.push(handleG);
+
+/* 凸轮（绕 X，位于左侧传动腔；相对手柄有扭转弹簧滞后） */
+const camG = new pc.Entity('camG');
+camG.setPosition(X_MECH, YC, ZC); app.root.addChild(camG);
+cyl('camDisc', M.brass, 0,0,0, 0.18,0.46,0.46, camG);
+box('camMark', M.grip, 0,0,0.22, 0.18,0.07,0.07, camG);
+cyl('camShaft', M.steel, -0.28,0,0, 0.5,0.07,0.07, camG);  // 通向手柄的轴段
+const pinMesh = cyl('camPin', M.steel, 0,0,0, 0.13,0.13,0.13, camG);
+camG.userData = { chain: 1 }; chainRoots.push(camG);
+
+/* 连杆（每帧重定位到 A-B 之间） */
+const rodE = new pc.Entity('rod');
+rodE.addComponent('render', { type:'cylinder', material:M.steel });
+app.root.addChild(rodE);
+const rodCapA = cyl('rodCapA', M.steel, 0,0,0, 0.15,0.15,0.15);
+const rodCapB = cyl('rodCapB', M.steel, 0,0,0, 0.15,0.15,0.15);
+rodE.userData = { chain: 2 }; chainRoots.push(rodE);
+
+/* 推板组件（整体沿 Z 平移）：币区推板 + 左侧拨叉臂（与传动腔连杆销连接） */
+const plateG = new pc.Entity('plateG');
+app.root.addChild(plateG);
+box('pusherBoard', M.plate, 0.4,0.3,FACE_OFF, 1.95,0.46,0.12, plateG);
+box('crossArm', M.plate, -0.36,-0.16,0, 1.5,0.14,0.14, plateG);   // 横向拨叉梁
+box('lowerArm', M.plate, X_MECH - 0.4,-0.14,0, 0.14,0.22,0.14, plateG); // 销座立臂
+plateG.userData = { chain: 3 }; chainRoots.push(plateG);
+const platePin = cyl('platePin', M.steel, 0,0,0, 0.13,0.13,0.13);
+
+/* 卡死币（币道口直立、固定） */
+const jamCoin = cyl('jamCoin', M.jam, 0, DECK_TOP + 0.13, 0, 0.05, 0.26, 0.26);
+jamCoin.enabled = false;
+
+/* 币堆 */
+const coinEnts = [];
+for(let i=0;i<N_COIN;i++){
+  const e = cyl('coin'+i, M.gold, 0, COIN_R, 0, COIN_R*2, 0.055, COIN_R*2);
+  coinEnts.push(e);
+}
+
+/* ---------------- 选择与拾取 ---------------- */
+let selected = -1;
+const pickList = [];
+function registerPickable(entity, root){
+  entity.render.meshInstances.forEach(mi => pickList.push({ mi, root }));
+}
+function buildPickList(){
+  chainRoots.forEach(root => {
+    const walk = (e)=>{
+      if(e.render) registerPickable(e, root);
+      e.children.forEach(walk);
+    };
+    walk(root);
+  });
+  registerPickable(sidePanel, sidePanel);
+  registerPickable(rodCapA, rodE); registerPickable(rodCapB, rodE);
+  registerPickable(platePin, plateG);
+}
+buildPickList();
+const ray = new pc.Ray();
+const _v0 = new pc.Vec3(), _v1 = new pc.Vec3();
+function screenRay(cx, cy, outRay){
+  const cw = camera.camera;
+  const x = cx / canvas.clientWidth * 2 - 1;
+  const y = 1 - cy / canvas.clientHeight * 2;
+  const invVp = cw.projectionMatrix.clone().mul(cw.viewMatrix).invert();
+  _v0.set(x, y, -1); invVp.transformPoint(_v0, _v0);   // 近点
+  _v1.set(x, y,  1); invVp.transformPoint(_v1, _v1);   // 远点
+  outRay.origin.copy(_v0);
+  outRay.direction.copy(_v1).sub(_v0).normalize();
+  return outRay;
+}
+function pickAt(cx, cy){
+  screenRay(cx, cy, ray);
+  let best = null, bestT = 1e9;
+  for(const p of pickList){
+    if(!p.mi) continue;
+    const t = p.mi.aabb.intersectsRay(ray);
+    if(t && t < bestT){ bestT = t; best = p.root; }
+  }
+  return best;
+}
+const CHAIN_NAMES = ['手柄','凸轮','连杆','推板'];
+function setSelected(id){
+  selected = id;
+  const info = document.getElementById('selinfo');
+  if(id < 0){ info.classList.remove('on'); return; }
+  info.classList.add('on');
+  document.getElementById('selname').textContent = CHAIN_NAMES[id];
+  const hint = document.getElementById('chainhint');
+  hint.innerHTML = CHAIN_NAMES.map((n,i)=>{
+    const cls = i===id ? 'chip sel' : (i>id ? 'chip act' : 'chip');
+    return `<span class="${cls}">${n}${i<CHAIN_NAMES.length-1?' →':''}</span>`;
+  }).join('');
+}
+
+/* =====================================================================
+ * 物理子步
+ *   稳定方案：凸轮转角为唯一动力学自由度（半隐式欧拉）。
+ *   推板位置由偏置曲柄几何解析确定（刚性连杆约束），
+ *   推板/币堆/卡死负载经虚功折算为凸轮轴阻力矩，
+ *   卡死时硬挡产生大阻力矩 -> 凸轮被拖慢、扭转弹簧上紧、连杆受力升高。
+ * =================================================================== */
+let coinReaction = 0;
+/* 推板自由位置对凸轮转角的解析导数 dx/dθ（偏置曲柄） */
+function dxFree(theta){
+  const A = pinCam(theta);
+  const dy = A.y - YP;                       // 偏置量
+  const root = Math.sqrt(Math.max(1e-6, S.L*S.L - dy*dy));
+  const rY = A.y - YC;                       // e·cosθ
+  const rZ = A.z - ZC;                       // e·sinθ
+  const dAz = -rZ;                           // d(Az)/dθ = -e·sinθ
+  const ddy = rY;                            // d(dy)/dθ =  e·cosθ
+  return dAz - (dy*ddy)/root;
+}
+function substep(){
+  const h = SIM_H;
+  /* ---- 手柄输入（θh 为运动学驱动） ---- */
+  S.wh = 0;
+  if(S.auto){ S.th += OMEGA_H*h; S.wh = OMEGA_H; }
+  else if(S.manualTarget !== null){
+    const d = S.manualTarget - S.th;
+    if(Math.abs(d) <= OMEGA_H*h){ S.th = S.manualTarget; S.manualTarget = null; }
+    else { const s = Math.sign(d); S.th += s*OMEGA_H*h; S.wh = s*OMEGA_H; }
+  }
+
+  /* ---- 负载：币堆接触力（推板几何位置先按当前 θc 给出） ---- */
+  const xFreeNow = xFree(S.tc);
+  S.xp = xFreeNow;
+  coinReaction = 0;
+  stepCoins(h, xFreeNow);
+
+  /* ---- 卡死硬挡：卡币略微侵入最大行程，保证到顶点即顶住 ---- */
+  let jamTorque = 0, jamActive = false, Fwall = 0;
+  if(S.jam){
+    const xMax = S.jamZ - JAM_R - FACE_OFF;
+    const over = xFreeNow - xMax;
+    if(over > -0.012){
+      jamActive = true;
+      const dx = dxFree(S.tc);
+      const pen = Math.max(0, over);
+      const vPlate = S.wc*dx;
+      Fwall = K_JAM*pen + C_JAM*Math.max(0, vPlate);   // 卡死币对推板的反力
+      jamTorque = Fwall*dx;                             // 虚功折算为凸轮轴阻力矩
+      if(over > 0) S.xp = xMax;
+    }
+  }
+
+  /* ---- 凸轮转动动力学（半隐式欧拉，无条件稳定的单自由度） ---- */
+  const dth = wrapPi(S.th - S.tc);
+  const tauSpring = K_T*dth;                        // 手柄-凸轮扭转弹簧
+  const tauDamp = -C_T*(S.wc - S.wh);              // 相对阻尼
+  const dx = dxFree(S.tc);
+  const tauCoin = coinReaction*dx;                  // 币堆阻力折算到凸轮轴
+  const tauFric = -(BEARING_FRIC*S.wc + 0.35*Math.tanh(6*S.wc)); // 粘性+库仑摩擦
+  const alpha = (tauSpring + tauDamp - tauCoin - jamTorque + tauFric)/I_CAM;
+  S.wc += alpha*h;
+  S.tc += S.wc*h;
+
+  /* ---- 连杆受力（读数/告警用，不参与积分） ---- */
+  if(jamActive) S.rodForce = -Fwall;
+  else S.rodForce = -(tauSpring + tauDamp)/Math.max(0.05, Math.abs(dx));
+  if(S.rodForce < S.peakForce) S.peakForce = S.rodForce;
+
+  /* ---- 推板速度（几何微分） ---- */
+  S.vp = S.wc*dxFree(S.tc);
+
+  /* ---- 卡死告警：接触且压力超阈值即锁存（深卡停转后仍保持提示，重置/关闭卡死时清除） ---- */
+  S.jamWarn = S.jam && jamActive && (S.jamWarn || Fwall > 150);
+}
+
+function stepCoins(h, plateZ){
+  const face = plateZ + FACE_OFF;
+  const c = S.coins;
+  for(const q of c){
+    if(q.state !== 0){
+      if(q.state === 1){
+        q.fall += h;
+        q.y = COIN_Y - 2.6*q.fall*q.fall;
+        q.rot += h*9;
+        if(q.fall > 0.55){ q.state = 2; S.fallen++; }
+      }
+      continue;
+    }
+    /* 推板面接触：位置修正 + 冲量 + 软弹簧反力 */
+    if(q.x > COIN_XMIN-0.1 && q.x < COIN_XMAX+0.1 && q.z - COIN_R < face){
+      const pen = face - (q.z - COIN_R);
+      if(pen > 0){
+        q.z = face + COIN_R + 1e-4;
+        if(q.vz < S.vp) q.vz = S.vp;
+        const f = Math.min(260, K_COIN*pen*0.25 + C_COIN*Math.max(0, S.vp-q.vz));
+        if(f > 0){
+          q.vz += (f/COIN_M)*h;
+          coinReaction += f;
+        }
+      }
+    }
+    /* 卡死币（固定直立币，视作不动的圆） */
+    if(S.jam){
+      const ddx = q.x - JAM_X, ddz = q.z - S.jamZ, dd = Math.hypot(ddx,ddz);
+      const rr = COIN_R + JAM_R*0.8;
+      if(dd < rr && dd > 1e-6){
+        const push = (rr-dd);
+        q.x += ddx/dd*push; q.z += ddz/dd*push;
+        q.vx += ddx/dd*push*30; q.vz += ddz/dd*push*30;
+      }
+    }
+    /* 侧壁（币堆区左右边界） */
+    const xlimLo = COIN_XMIN, xlimHi = COIN_XMAX;
+    if(q.x > xlimHi){ q.x=xlimHi; q.vx = -Math.abs(q.vx)*0.3; }
+    if(q.x < xlimLo){ q.x=xlimLo; q.vx = Math.abs(q.vx)*0.3; }
+    /* 币-币 */
+    for(const o of c){
+      if(o===q || o.state!==0) continue;
+      const ox=q.x-o.x, oz=q.z-o.z, od=Math.hypot(ox,oz);
+      const rr = COIN_R*2 - 0.004;
+      if(od < rr && od > 1e-6){
+        const push = (rr-od)*0.5;
+        q.x += ox/od*push; q.z += oz/od*push;
+        const vn = (q.vx-o.vx)*ox/od + (q.vz-o.vz)*oz/od;
+        if(vn < 0){ const imp = -1.0*vn; q.vx += imp*ox/od; q.vz += imp*oz/od; }
+      }
+    }
+    /* 摩擦 + 积分 */
+    q.vx *= 0.965; q.vz *= 0.965;
+    q.x += q.vx*h; q.z += q.vz*h;
+    /* 掉出币道口：翻落 */
+    if(q.z - COIN_R > Z_EDGE){ q.state = 1; q.fall = 0; }
+  }
+  /* 卡死硬挡的反力在 substep 中统一计算，此处不重复处理 */
+}
+
+/* =====================================================================
+ * 快照环缓冲（60Hz）—— 时间轴回拖逐帧还原
+ * =================================================================== */
+const COIN_FLOATS = 6, STRIDE = 10 + N_COIN*COIN_FLOATS;
+const ring = new Float32Array(RING_CAP*STRIDE);
+let ringCount = 0, ringHead = 0;
+function slotOf(frame){ return (ringHead - ringCount + frame + RING_CAP) % RING_CAP; }
+function snapshot(){
+  const i = ringHead*STRIDE;
+  ring[i]=S.th; ring[i+1]=S.tc; ring[i+2]=S.wc; ring[i+3]=S.xp; ring[i+4]=S.vp;
+  ring[i+5]=S.e; ring[i+6]=S.L; ring[i+7]=S.panel; ring[i+8]=S.jam?1:0; ring[i+9]=S.fallen;
+  for(let k=0;k<N_COIN;k++){
+    const q = S.coins[k], j = i+10+k*COIN_FLOATS;
+    ring[j]=q.x; ring[j+1]=q.z; ring[j+2]=q.vx; ring[j+3]=q.vz; ring[j+4]=q.state; ring[j+5]=q.fall;
+  }
+  ringHead = (ringHead+1)%RING_CAP;
+  if(ringCount < RING_CAP) ringCount++;
+}
+let restoring = false;
+function restore(frame){
+  restoring = true;
+  const i = slotOf(frame)*STRIDE;
+  S.th=ring[i]; S.tc=ring[i+1]; S.wc=ring[i+2]; S.xp=ring[i+3]; S.vp=ring[i+4];
+  S.e=ring[i+5]; S.L=ring[i+6]; S.panel=ring[i+7]; S.jam=ring[i+8]>0.5; S.fallen=ring[i+9];
+  S.jamZ = maxReach(S.e,S.L)+FACE_OFF+JAM_R-JAM_INTRUSION;
+  for(let k=0;k<N_COIN;k++){
+    const q = S.coins[k], j = i+10+k*COIN_FLOATS;
+    q.x=ring[j]; q.z=ring[j+1]; q.vx=ring[j+2]; q.vz=ring[j+3]; q.state=ring[j+4]; q.fall=ring[j+5];
+    q.y = q.state===1 ? COIN_Y - 2.6*q.fall*q.fall : COIN_Y;
+    q.rot = q.state===1 ? q.fall*9 : 0;
+  }
+  document.getElementById('s-e').value = Math.round(S.e*1000);
+  document.getElementById('s-L').value = Math.round(S.L*1000);
+  document.getElementById('v-e').textContent = Math.round(S.e*1000);
+  document.getElementById('v-L').textContent = Math.round(S.L*1000);
+  jamCoin.enabled = S.jam;
+  document.getElementById('b-jam').classList.toggle('toggled', S.jam);
+  document.getElementById('b-jam').textContent = '预置卡死：' + (S.jam?'开':'关');
+  syncTransforms();
+  restoring = false;
+}
+snapshot();
+
+/* =====================================================================
+ * 状态 -> 实体
+ * =================================================================== */
+const _q = new pc.Quat(), _m = new pc.Mat4(), _x = new pc.Vec3(), _y = new pc.Vec3(), _z = new pc.Vec3();
+function orientY(dir, pos){
+  _y.copy(dir).normalize();
+  _x.set(1,0,0);
+  _x.sub(_y.clone().mulScalar(_x.dot(_y)));
+  if(_x.lengthSq() < 1e-6) _x.set(0,0,1).sub(_y.clone().mulScalar(_y.z));
+  _x.normalize();
+  _z.cross(_x, _y);
+  const d = _m.data;
+  d[0]=_x.x; d[1]=_x.y; d[2]=_x.z; d[3]=0;
+  d[4]=_y.x; d[5]=_y.y; d[6]=_y.z; d[7]=0;
+  d[8]=_z.x; d[9]=_z.y; d[10]=_z.z; d[11]=0;
+  d[12]=pos.x; d[13]=pos.y; d[14]=pos.z; d[15]=1;
+  _q.setFromMat4(_m);
+}
+function syncTransforms(){
+  /* 手柄 / 凸轮 */
+  handleG.setLocalEulerAngles(0,0,-S.th*DEG);
+  camG.setLocalEulerAngles(0,0,-S.tc*DEG);
+  const A = pinCam(S.tc);
+  pinMesh.setLocalPosition(0, S.e*Math.sin(S.tc), S.e*Math.cos(S.tc));
+  /* 连杆（位于左侧传动腔 X_MECH 平面） */
+  const pa = new pc.Vec3(X_MECH, A.y, A.z);
+  const pb = new pc.Vec3(X_MECH, YP, S.xp);
+  const mid = pa.clone().add(pb).mulScalar(0.5);
+  const dir = pb.clone().sub(pa);
+  const len = dir.length();
+  orientY(dir, mid);
+  rodE.setPosition(mid); rodE.setRotation(_q);
+  rodE.setLocalScale(0.09, len, 0.09);
+  rodCapA.setPosition(pa); rodCapB.setPosition(pb);
+  /* 推板（沿 Z 平移）与推板销（在传动腔一侧） */
+  plateG.setPosition(0, 0, S.xp);
+  platePin.setPosition(X_MECH, YP, S.xp);
+  /* 侧板打开时，左侧观察门整体下沉藏入底壳 */
+  panelHinge.setLocalEulerAngles(0, S.panel*DEG, 0);
+  chamberDoor.setPosition(-W2-0.02, -0.55 - 0.82*Math.min(1, S.panel/1.2), -0.42);
+  /* 币 */
+  for(let k=0;k<N_COIN;k++){
+    const q = S.coins[k], e = coinEnts[k];
+    e.enabled = q.state !== 2;
+    if(!e.enabled) continue;
+    e.setPosition(q.x, q.y, q.z);
+    if(q.state === 1) e.setLocalEulerAngles(q.rot*DEG, 0, 0);
+    else e.setLocalEulerAngles(0,0,0);
+  }
+  jamCoin.setPosition(JAM_X, DECK_TOP + 0.13, S.jamZ);
+}
+
+/* ---------------- 传动链高亮（动力流脉冲） ---------------- */
+const chainMats = [
+  [M.handle, M.grip], [M.brass], [M.steel], [M.plate]
+];
+const baseEmis = [[0,0,0],[0,0,0],[0,0,0],[0,0,0]];
+function updateHighlight(t){
+  for(let id=0; id<4; id++){
+    let r=0,g=0,b=0;
+    if(selected === id){
+      const k = 0.55 + 0.25*Math.sin(t*6);
+      r=g=k; b=k*0.5;
+    } else if(selected >= 0 && id > selected){
+      const k = Math.max(0, Math.sin(t*5 - (id-selected)*0.9));
+      r=0.1*k; g=0.7*k; b=k;
+    }
+    chainMats[id].forEach(m => { m.emissive.set(r,g,b); m.update(); });
+  }
+  /* 侧板提示光 / 卡死币警示光 */
+  M.panel.emissive.set(S.panel < 0.1 ? 0.12+0.1*Math.sin(t*4) : 0, 0.06, 0); M.panel.update();
+  M.jam.emissive.set(S.jam ? 0.25+0.2*Math.sin(t*8) : 0, 0, 0); M.jam.update();
+}
+
+/* =====================================================================
+ * 输入：视角轨道 / 拾取 / 手柄拖动 / 侧板拖动
+ * =================================================================== */
+const mouse = app.mouse;
+let drag = null; // {mode:'orbit'|'handle'|'panel', ...}
+let downX=0, downY=0, moved=false;
+mouse.on('mousedown', (e)=>{
+  downX=e.x; downY=e.y; moved=false;
+  const hit = pickAt(e.x, e.y);
+  if(hit === handleG || hit === grip){
+    drag = { mode:'handle', last: handleAngle(e.x,e.y) };
+  } else if(hit === sidePanel){
+    drag = { mode:'panel', lastX:e.x };
+  } else {
+    drag = { mode:'orbit', yaw:camRig.yaw, pitch:camRig.pitch, lx:e.x, ly:e.y };
+  }
+});
+mouse.on('mousemove', (e)=>{
+  if(!drag) return;
+  if(Math.hypot(e.x-downX, e.y-downY) > 5) moved=true;
+  if(drag.mode === 'orbit'){
+    camRig.yaw = drag.yaw + (e.x-drag.lx)*0.006;
+    camRig.pitch = clamp(drag.pitch - (e.y-drag.ly)*0.006, -0.25, 1.25);
+    syncCamera();
+  } else if(drag.mode === 'panel'){
+    S.panel = clamp(S.panel - (e.x-drag.lastX)*0.012, 0, 2.0);
+    S.panelTarget = S.panel;
+    drag.lastX = e.x;
+    document.getElementById('panelhint').classList.add('gone');
+  } else if(drag.mode === 'handle'){
+    const a = handleAngle(e.x,e.y), d = wrapPi(a-drag.last);
+    drag.last = a;
+    if(!playing) commitLiveFrame();
+    S.th += d; S.manualTarget = null;
+  }
+});
+mouse.on('mouseup', ()=>{
+  if(drag && !moved){
+    const hit = pickAt(downX, downY);
+    if(hit && hit.userData && hit.userData.chain !== undefined) setSelected(hit.userData.chain);
+    else if(hit !== sidePanel) setSelected(-1);
+  }
+  if(drag && drag.mode === 'handle' && !playing){
+    if(scrubFrame < ringCount-1) truncateHistory();
+    snapshot(); scrubFrame = ringCount-1; updateScrubber();
+  }
+  drag = null;
+});
+mouse.on('mousewheel', (e)=>{
+  camRig.dist = clamp(camRig.dist * (e.wheel>0 ? 0.9 : 1.1), 2.2, 9);
+  syncCamera();
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+function handleAngle(cx, cy){
+  screenRay(cx, cy, ray);
+  const xw = handleG.getPosition().x;
+  if(Math.abs(ray.direction.x) < 1e-6) return 0;
+  const t = (xw - ray.origin.x)/ray.direction.x;
+  const py = ray.origin.y + ray.direction.y*t, pz = ray.origin.z + ray.direction.z*t;
+  const c = handleG.getPosition();
+  return Math.atan2(py-c.y, pz-c.z);
+}
+/* 触屏：单指轨道/拾取，双指缩放 */
+let touchMode=null, t0=null, pinchDist=0;
+app.touch.on('touchstart', (e)=>{
+  if(e.touches.length===1){
+    const t=e.touches[0]; downX=t.x; downY=t.y; moved=false;
+    const hit = pickAt(t.x,t.y);
+    if(hit===handleG||hit===grip) touchMode={mode:'handle', last:handleAngle(t.x,t.y)};
+    else if(hit===sidePanel) touchMode={mode:'panel', lastX:t.x};
+    else touchMode={mode:'orbit', yaw:camRig.yaw, pitch:camRig.pitch, lx:t.x, ly:t.y};
+  } else if(e.touches.length===2){
+    touchMode={mode:'pinch'};
+    pinchDist = Math.hypot(e.touches[0].x-e.touches[1].x, e.touches[0].y-e.touches[1].y);
+  }
+});
+app.touch.on('touchmove', (e)=>{
+  if(!touchMode) return;
+  const t=e.touches[0];
+  if(e.touches.length===2 && touchMode.mode==='pinch'){
+    const d = Math.hypot(e.touches[0].x-e.touches[1].x, e.touches[0].y-e.touches[1].y);
+    camRig.dist = clamp(camRig.dist*pinchDist/Math.max(1,d), 2.2, 9); pinchDist=d; syncCamera();
+    return;
+  }
+  if(Math.hypot(t.x-downX,t.y-downY)>5) moved=true;
+  if(touchMode.mode==='orbit'){
+    camRig.yaw=touchMode.yaw+(t.x-touchMode.lx)*0.006;
+    camRig.pitch=clamp(touchMode.pitch-(t.y-touchMode.ly)*0.006,-0.25,1.25); syncCamera();
+  } else if(touchMode.mode==='panel'){
+    S.panel=clamp(S.panel-(t.x-touchMode.lastX)*0.012,0,2.0); S.panelTarget=S.panel; touchMode.lastX=t.x;
+    document.getElementById('panelhint').classList.add('gone');
+  } else if(touchMode.mode==='handle'){
+    const a=handleAngle(t.x,t.y), d=wrapPi(a-touchMode.last); touchMode.last=a;
+    if(!playing) commitLiveFrame();
+    S.th+=d; S.manualTarget=null;
+  }
+  e.event.preventDefault();
+});
+app.touch.on('touchend', (e)=>{
+  if(touchMode && !moved && e.touches.length===0){
+    const hit=pickAt(downX,downY);
+    if(hit && hit.userData && hit.userData.chain!==undefined) setSelected(hit.userData.chain);
+    else if(hit!==sidePanel) setSelected(-1);
+  }
+  if(touchMode && touchMode.mode==='handle' && !playing && e.touches.length===0){
+    if(scrubFrame < ringCount-1) truncateHistory();
+    snapshot(); scrubFrame = ringCount-1; updateScrubber();
+  }
+  if(e.touches.length===0) touchMode=null;
+});
+/* 侧板双击开合 */
+canvas.addEventListener('dblclick', (e)=>{
+  const hit = pickAt(e.clientX, e.clientY);
+  if(hit === sidePanel){
+    S.panelTarget = S.panelTarget > 1 ? 0 : 2.0;
+    document.getElementById('panelhint').classList.add('gone');
+  }
+});
+/* 键盘 */
+app.keyboard.on('keydown', (e)=>{
+  if(e.event.code === 'Space'){ e.event.preventDefault(); togglePlay(); }
+  if(e.event.key === 'ArrowLeft'){ pause(); advanceFrames(-1); }
+  if(e.event.key === 'ArrowRight'){ pause(); advanceFrames(1); }
+  if(e.event.key === 'j' || e.event.key === 'J') cycleSlow();
+  if(e.event.key === 'r' || e.event.key === 'R') doReset();
+});
+
+/* =====================================================================
+ * 播放控制 / 时间轴
+ * =================================================================== */
+let playing = true, speed = 1, acc = 0, subCount = 0;
+let scrubFrame = 0;
+function advanceFrames(n){
+  if(n > 0){
+    for(let f=0; f<n; f++){
+      for(let k=0;k<SNAP_EVERY;k++) substep();
+      snapshot();
+    }
+    scrubFrame = ringCount-1;
+  } else {
+    scrubFrame = clamp(scrubFrame + n, 0, ringCount-1);
+    restore(scrubFrame);
+  }
+  updateScrubber();
+}
+const scrub = document.getElementById('scrub');
+function updateScrubber(){
+  scrub.max = Math.max(0, ringCount-1);
+  if(document.activeElement !== scrub) scrub.value = scrubFrame;
+  document.getElementById('tlabel').textContent =
+    `帧 ${scrubFrame} / ${ringCount-1} · ${(scrubFrame/60).toFixed(2)} s`;
+}
+scrub.addEventListener('input', ()=>{
+  pause();
+  scrubFrame = parseInt(scrub.value,10);
+  restore(scrubFrame);
+  updateScrubber();
+});
+function truncateHistory(){
+  ringCount = scrubFrame+1;
+  ringHead = (slotOf(scrubFrame)+1)%RING_CAP;
+}
+/* 暂停拖动时：直接把当前状态写入历史，不跑物理步 */
+function commitLiveFrame(){
+  if(scrubFrame < ringCount-1) truncateHistory();
+  snapshot();
+  scrubFrame = ringCount-1;
+  updateScrubber();
+}
+function togglePlay(){
+  if(playing){ pause(); }
+  else {
+    if(scrubFrame < ringCount-1) truncateHistory();
+    playing = true; acc = 0;
+    document.getElementById('b-play').textContent='⏸ 暂停';
+    document.getElementById('b-play').classList.add('primary');
+  }
+}
+function pause(){
+  if(!playing) return;
+  playing = false;
+  scrubFrame = ringCount-1;
+  updateScrubber();
+  const b = document.getElementById('b-play');
+  b.textContent='▶ 播放'; b.classList.remove('primary');
+}
+function cycleSlow(){
+  speed = speed===1 ? 0.5 : speed===0.5 ? 0.25 : 1;
+  document.getElementById('b-slow').textContent = '慢动作 '+speed+'×';
+  document.getElementById('b-slow').classList.toggle('toggled', speed!==1);
+}
+function doReset(){
+  S.th=Math.PI; S.tc=Math.PI; S.wc=0; S.wh=0; S.manualTarget=null;
+  S.vp=0; S.xp=xFree(S.th); S.fallen=0; S.rodForce=0; S.peakForce=0; S.jamWarn=false;
+  resetCoins();
+  ringCount=0; ringHead=0; scrubFrame=0;
+  snapshot(); updateScrubber(); syncTransforms();
+}
+document.getElementById('b-play').onclick = togglePlay;
+document.getElementById('b-slow').onclick = cycleSlow;
+document.getElementById('b-fwd').onclick = ()=>{ pause(); advanceFrames(1); };
+document.getElementById('b-back').onclick = ()=>{ pause(); advanceFrames(-1); };
+document.getElementById('b-reset').onclick = doReset;
+document.getElementById('b-auto').onclick = (e)=>{
+  S.auto = !S.auto; S.manualTarget = null;
+  e.target.classList.toggle('toggled', S.auto);
+  e.target.textContent = '自动旋转：'+(S.auto?'开':'关');
+};
+document.getElementById('b-turn').onclick = ()=>{
+  S.auto = false;
+  document.getElementById('b-auto').classList.remove('toggled');
+  document.getElementById('b-auto').textContent='自动旋转：关';
+  S.manualTarget = S.th + Math.PI*2;
+};
+document.getElementById('s-e').addEventListener('input', (e)=>{
+  if(restoring) return;
+  const mm = parseFloat(e.target.value);
+  S.e = clamp(mm/1000, 0.05, Math.max(0.06, S.L-H_OFF-0.08));
+  document.getElementById('v-e').textContent = Math.round(S.e*1000);
+  if(S.jam) S.jamZ = maxReach(S.e,S.L)+FACE_OFF+JAM_R-JAM_INTRUSION;
+});
+document.getElementById('s-L').addEventListener('input', (e)=>{
+  if(restoring) return;
+  const mm = parseFloat(e.target.value);
+  S.L = Math.max(mm/1000, S.e+H_OFF+0.08);
+  document.getElementById('v-L').textContent = Math.round(S.L*1000);
+  if(S.jam) S.jamZ = maxReach(S.e,S.L)+FACE_OFF+JAM_R-JAM_INTRUSION;
+});
+document.getElementById('b-jam').onclick = ()=>{
+  S.jam = !S.jam;
+  S.jamZ = maxReach(S.e,S.L)+FACE_OFF+JAM_R-JAM_INTRUSION;
+  doReset();
+  jamCoin.enabled = S.jam;
+  const b = document.getElementById('b-jam');
+  b.classList.toggle('toggled', S.jam);
+  b.textContent = '预置卡死：'+(S.jam?'开':'关');
+};
+
+/* ---------------- 读数刷新 ---------------- */
+let uiAcc = 0;
+function updateReadouts(){
+  document.getElementById('r-th').textContent = (wrapPi(S.th)*DEG).toFixed(1)+'°';
+  document.getElementById('r-tc').textContent = (wrapPi(S.tc)*DEG).toFixed(1)+'°';
+  document.getElementById('r-L').textContent = Math.round(S.L*1000)+' mm';
+  const sMid = (maxReach(S.e,S.L) + ZC + Math.sqrt(Math.max(0,(S.L-S.e)*(S.L-S.e)-H_OFF*H_OFF)))/2;
+  document.getElementById('r-x').textContent = Math.round((S.xp-sMid)*1000)+' mm';
+  document.getElementById('r-stroke').textContent = Math.round(strokeOf(S.e,S.L)*1000)+' mm';
+  document.getElementById('r-w').textContent = Math.round(S.wc*DEG)+' °/s';
+  const fEl = document.getElementById('jamForce');
+  fEl.textContent = Math.round(S.rodForce)+' N';
+  fEl.style.color = S.rodForce < -350 ? 'var(--warn)' : 'var(--ok)';
+  document.getElementById('r-fallen').textContent = S.fallen;
+  document.getElementById('banner').classList.toggle('on', S.jamWarn);
+}
+
+/* =====================================================================
+ * 主循环
+ * =================================================================== */
+app.on('update', (dt)=>{
+  dt = Math.min(dt, 0.05);
+  /* 侧板开合 tween（暂停也动） */
+  if(Math.abs(S.panelTarget - S.panel) > 0.005){
+    S.panel += (S.panelTarget - S.panel)*Math.min(1, dt*8);
+  }
+  if(playing){
+    acc += dt*speed;
+    while(acc >= SIM_H){
+      substep();
+      acc -= SIM_H;
+      if((++subCount % SNAP_EVERY) === 0){
+        snapshot();
+        scrubFrame = ringCount-1;
+      }
+    }
+    updateScrubber();
+  }
+  syncTransforms();
+  updateHighlight(performance.now()/1000);
+  uiAcc += dt;
+  if(uiAcc > 0.08){ uiAcc = 0; updateReadouts(); }
+});
+
+app.start();
+updateScrubber();
+syncTransforms();
+
+/* 调试/自动化探针（顶层 let/const 不挂 window，显式暴露） */
+window.DB = {
+  S, strokeOf, maxReach, xFree, wrapPi, setSelected, restore, snapshot, slotOf,
+  get ringCount(){ return ringCount; }, set ringCount(v){ ringCount = v; },
+  get ringHead(){ return ringHead; }, set ringHead(v){ ringHead = v; },
+  get scrubFrame(){ return scrubFrame; }, set scrubFrame(v){ scrubFrame = v; },
+  get selected(){ return selected; },
+  get playing(){ return playing; },
+  get speed(){ return speed; },
+  get scrub(){ return scrub; },
+  get app(){ return app; }
+};
+</script>
