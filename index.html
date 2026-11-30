@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>元宵龙灯巡街 · Babylon.js 三维场景</title>
+<style>
+  :root{
+    --bg:#0b0712; --panel:rgba(22,12,28,.82); --line:rgba(255,190,90,.28);
+    --gold:#f4c46a; --red:#d94f3d; --jade:#7fd6b0; --ink:#f3e7d2;
+    --muted:#b9a78f; --blue:#8fc1e8;
+  }
+  @media (prefers-color-scheme: dark){ :root{ color-scheme: dark } }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);
+    font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;color:var(--ink)}
+  #renderCanvas{width:100vw;height:100vh;display:block;touch-action:none;outline:none}
+
+  .panel{position:fixed;background:var(--panel);border:1px solid var(--line);
+    border-radius:14px;backdrop-filter:blur(10px);box-shadow:0 8px 30px rgba(0,0,0,.45)}
+  #hud{top:14px;left:14px;width:330px;max-height:calc(100vh - 110px);
+    padding:14px 16px;overflow:auto;z-index:10}
+  h1{font-size:17px;margin:0 0 2px;color:var(--gold);letter-spacing:1px}
+  .sub{font-size:11px;color:var(--muted);margin-bottom:10px}
+  h2{font-size:12.5px;margin:12px 0 6px;color:var(--gold);
+    border-left:3px solid var(--red);padding-left:7px}
+  .btnrow{display:flex;gap:7px;flex-wrap:wrap}
+  button{background:linear-gradient(180deg,#3a2136,#241322);color:var(--ink);
+    border:1px solid var(--line);border-radius:9px;padding:7px 11px;font-size:12.5px;
+    cursor:pointer;transition:.15s;font-family:inherit}
+  button:hover{border-color:var(--gold);color:var(--gold)}
+  button.active{background:linear-gradient(180deg,#7a2e22,#531d16);
+    border-color:var(--gold);color:#ffe7b8;box-shadow:0 0 10px rgba(244,196,106,.35)}
+  .amp{font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.5}
+  .amp b{color:var(--jade)}
+  .rule{font-size:11.5px;line-height:1.62;color:#d8c9b3;margin:0;padding-left:2px}
+  .rule b{color:var(--gold)}
+  .rule .red{color:#ff8f7a} .rule .jade{color:var(--jade)} .rule .blue{color:var(--blue)}
+
+  #timeline{left:50%;transform:translateX(-50%);bottom:14px;width:min(760px,calc(100vw - 32px));
+    padding:12px 16px 10px;z-index:10}
+  #scrub{width:100%;accent-color:var(--gold);cursor:pointer;height:6px}
+  .tlrow{display:flex;align-items:center;gap:10px;margin-top:2px}
+  .tlrow button{padding:5px 12px;font-size:12px}
+  #timeLabel{font-size:12px;color:var(--gold);font-variant-numeric:tabular-nums;min-width:118px}
+  #durLabel{font-size:11px;color:var(--muted);margin-left:auto;font-variant-numeric:tabular-nums}
+
+  #chips{position:fixed;right:14px;top:14px;width:226px;padding:12px 14px;z-index:10}
+  .chipgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:6px}
+  .chip{font-size:10.5px;text-align:center;padding:4px 0;border-radius:7px;
+    background:#1c1220;border:1px solid #3a2a33;color:var(--muted);
+    font-variant-numeric:tabular-nums;transition:background .12s,color .12s}
+  .chip .nm{display:block;font-size:9.5px;opacity:.85}
+  .chip.avoid{background:#3a2410;border-color:var(--gold);color:var(--gold)}
+  .chip.stretch{background:#12302a;border-color:var(--jade);color:var(--jade)}
+  .chip.stop{background:#3b1414;border-color:var(--red);color:#ff9b8d}
+  #firstMove{font-size:11.5px;margin-top:9px;line-height:1.5;color:var(--muted)}
+  #firstMove b{color:var(--gold)}
+  #liveLog{font-size:11px;margin-top:8px;line-height:1.55;color:var(--jade);
+    min-height:32px;border-top:1px dashed var(--line);padding-top:7px}
+
+  #hint{position:fixed;right:14px;bottom:14px;font-size:11px;color:var(--muted);
+    background:rgba(10,6,16,.65);padding:6px 10px;border-radius:8px;z-index:9;
+    border:1px solid rgba(255,255,255,.08)}
+  #fallback{position:fixed;inset:0;display:none;place-items:center;z-index:99;
+    color:var(--gold);font-size:15px;background:var(--bg);text-align:center;padding:30px}
+  @media (max-width:860px){
+    #hud{width:calc(100vw - 28px);max-height:42vh}
+    #chips{display:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="renderCanvas"></canvas>
+
+<div id="hud" class="panel">
+  <h1>元宵龙灯巡街</h1>
+  <div class="sub">Babylon.js 三维场景 · 确定性运动学（时间轴任意回拖，状态完全复现）</div>
+
+  <h2>巡街路线（切换后龙灯从头再走一遍）</h2>
+  <div class="btnrow">
+    <button id="btnStraight" class="active">① 直街路线</button>
+    <button id="btnTurn">② 拐弯路线</button>
+    <button id="btnAlley">③ 窄巷边界</button>
+  </div>
+  <div class="amp" id="ampText"></div>
+
+  <h2>运动规则：谁先变，谁跟着变</h2>
+  <p class="rule">
+    1. <b>龙头先行</b>：龙头沿样条路径按弧长前进，是整条龙唯一的"主动节点"。<br>
+    2. <b>龙身跟随</b>：每节龙身只认前一节——保持 <span class="blue">固定间距 L</span>，
+    姿态取前一节朝向，依次递归。转弯时各节走内收弧线，<b>不硬折</b>。<br>
+    3. <b>避让传播</b>：龙头先到街口先侧身（侧倾+横移），
+    后一节到达<b>同一地点</b>时才跟着侧，由头向尾逐节波浪式传开。<br>
+    4. <b>间距弹性</b>：避让瞬间龙身间距被<span class="red">拉长</span>，
+    之后按指数曲线慢慢收拢回 L，同样是头节先拉、尾节后拉。<br>
+    5. <b>窄巷停车</b>：③ 号路线巷口净宽 1.7m，龙头宽 1.8m 被卡住，
+    龙身由头向尾<span class="red">逐节停住、逐节压紧</span>，队伍整体静止。
+  </p>
+
+  <h2>视角</h2>
+  <div class="btnrow">
+    <button id="btnFollow" class="active">跟随镜头</button>
+    <button id="btnTop">俯瞰镜头</button>
+  </div>
+</div>
+
+<div id="chips" class="panel">
+  <h2 style="margin-top:0">十二节龙身实时状态</h2>
+  <div style="font-size:11px;color:var(--muted)">
+    <span style="color:var(--gold)">■避让侧倾</span>
+    <span style="color:var(--jade)">■间距拉长</span>
+    <span style="color:#ff9b8d">■已停住</span>
+  </div>
+  <div class="chipgrid" id="chipGrid"></div>
+  <div id="firstMove"></div>
+  <div id="liveLog">等待出灯…</div>
+</div>
+
+<div id="timeline" class="panel">
+  <input id="scrub" type="range" min="0" max="1000" value="0" step="1">
+  <div class="tlrow">
+    <button id="btnPlay">⏸ 暂停</button>
+    <button id="btnRestart">↺ 从头再走</button>
+    <span id="timeLabel">t = 0.0 s</span>
+    <span id="durLabel"></span>
+  </div>
+</div>
+
+<div id="hint">鼠标左键旋转 · 右键平移 · 滚轮缩放 · 拖动时间轴可回退到任意时刻</div>
+<div id="fallback">Babylon.js 引擎加载失败，请检查网络后刷新页面。</div>
+
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@7.0.0/babylon.js"></script>
+<script>
+if (!window.BABYLON) { document.getElementById('fallback').style.display = 'grid'; }
+</script>
+<script src="dragon.js"></script>
+</body>
+</html>
