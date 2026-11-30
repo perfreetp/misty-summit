@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>站网布局草案生成与覆盖试算系统</title>
+  </head>
+  <body>
+    <header class="app-header">
+      <div class="title">
+        <span class="logo">⌖</span>
+        <div>
+          <h1>站网布局草案生成与覆盖试算系统</h1>
+          <p>原生 TypeScript · Web Components · three.js · 同种子确定性复现</p>
+        </div>
+      </div>
+      <div id="header-status" class="header-status"></div>
+    </header>
+    <main class="layout">
+      <section class="globe-pane">
+        <globe-view></globe-view>
+      </section>
+      <aside class="side-pane">
+        <param-panel></param-panel>
+        <station-panel></station-panel>
+        <gap-list></gap-list>
+        <trial-panel></trial-panel>
+        <snapshot-panel></snapshot-panel>
+      </aside>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
