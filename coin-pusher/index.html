@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>推币机仿真 · 双落奖口对比</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babylonjs/7.0.0/babylon.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/cannon.js/0.6.2/cannon.min.js"></script>
+<style>
+  :root{
+    --panel: rgba(16,20,28,.82); --line: rgba(255,255,255,.12);
+    --fg:#e8edf4; --dim:#9aa7b8; --gold:#f2c14e; --a:#4fc3f7; --b:#ff8a65;
+    --green:#66bb6a; --red:#ef5350;
+  }
+  @media (prefers-color-scheme: dark){ :root{ color-scheme: dark } }
+  *{ box-sizing:border-box }
+  html,body{ margin:0; height:100%; overflow:hidden; background:#0b0e14;
+    font:13px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif; color:var(--fg) }
+  #scene{ position:fixed; inset:0; width:100%; height:100%; touch-action:none; outline:none }
+  .panel{ position:fixed; background:var(--panel); border:1px solid var(--line);
+    border-radius:12px; padding:12px 14px; backdrop-filter:blur(10px);
+    box-shadow:0 8px 28px rgba(0,0,0,.35); z-index:10 }
+  .panel h3{ margin:0 0 8px; font-size:13px; font-weight:600; letter-spacing:.5px }
+  #stats{ top:max(12px,env(safe-area-inset-top)); left:max(12px,env(safe-area-inset-left)); width:262px }
+  #ctrl{ top:max(12px,env(safe-area-inset-top)); right:max(12px,env(safe-area-inset-right)); width:248px }
+  #timeline{ left:max(12px,env(safe-area-inset-left)); right:max(12px,env(safe-area-inset-right));
+    bottom:max(12px,env(safe-area-inset-bottom)); padding:10px 14px }
+  .stat-row{ display:flex; justify-content:space-between; align-items:baseline; margin:3px 0 }
+  .stat-row .k{ color:var(--dim) }
+  .stat-row .v{ font-variant-numeric:tabular-nums; font-weight:600 }
+  .hole-a{ color:var(--a) } .hole-b{ color:var(--b) }
+  .bar{ height:7px; border-radius:4px; background:rgba(255,255,255,.1); overflow:hidden; margin:2px 0 8px }
+  .bar i{ display:block; height:100%; border-radius:4px; transition:width .25s }
+  .note{ color:var(--dim); font-size:11.5px; margin-top:8px; border-top:1px solid var(--line); padding-top:8px }
+  label.ctl{ display:block; margin:9px 0; font-size:12px; color:var(--dim) }
+  label.ctl span{ display:flex; justify-content:space-between; margin-bottom:3px }
+  label.ctl b{ color:var(--fg); font-weight:600; font-variant-numeric:tabular-nums }
+  input[type=range]{ width:100%; accent-color:var(--gold); height:18px }
+  button{ background:rgba(255,255,255,.08); color:var(--fg); border:1px solid var(--line);
+    border-radius:8px; padding:6px 10px; cursor:pointer; font-size:12px }
+  button:hover{ background:rgba(255,255,255,.16) }
+  button.on{ background:var(--gold); border-color:var(--gold); color:#1a1405; font-weight:600 }
+  .btn-row{ display:flex; gap:6px; flex-wrap:wrap }
+  .btn-row button{ flex:1; min-width:54px }
+  #tl-row{ display:flex; align-items:center; gap:10px }
+  #tlSlider{ flex:1 }
+  #tLabel{ font-variant-numeric:tabular-nums; color:var(--dim); min-width:118px; text-align:right; font-size:12px }
+  .mode-tag{ display:inline-block; padding:1px 7px; border-radius:99px; font-size:11px; margin-left:6px }
+  .tag-cam{ background:rgba(79,195,247,.2); color:var(--a) }
+  .tag-light{ background:rgba(242,193,78,.22); color:var(--gold) }
+  .seg{ display:flex; border:1px solid var(--line); border-radius:8px; overflow:hidden }
+  .seg button{ border:0; border-radius:0; flex:1 }
+  .seg button.on{ background:var(--gold); color:#1a1405 }
+  #hint{ position:fixed; left:50%; top:max(12px,env(safe-area-inset-top)); transform:translateX(-50%);
+    background:rgba(0,0,0,.55); padding:5px 14px; border-radius:99px; font-size:12px; color:var(--dim);
+    z-index:9; pointer-events:none; opacity:0; transition:opacity .3s }
+  #hint.show{ opacity:1 }
+  @media (max-width:760px){
+    #stats{ width:200px; padding:9px 10px } #ctrl{ width:190px; padding:9px 10px }
+    .panel{ font-size:11.5px }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="hint"></div>
+
+<div class="panel" id="stats">
+  <h3>双落奖口 · 出奖统计 <span id="modeTag" class="mode-tag tag-cam">视角模式</span></h3>
+  <div class="stat-row"><span class="k hole-a">A 孔(正对推板中线)</span><span class="v hole-a" id="cA">0 枚</span></div>
+  <div class="bar"><i id="barA" style="background:var(--a);width:0%"></i></div>
+  <div class="stat-row"><span class="k hole-b">B 孔(偏向一侧)</span><span class="v hole-b" id="cB">0 枚</span></div>
+  <div class="bar"><i id="barB" style="background:var(--b);width:0%"></i></div>
+  <div class="stat-row"><span class="k">A 出奖率</span><span class="v" id="rA">0.0 枚/分</span></div>
+  <div class="stat-row"><span class="k">B 出奖率</span><span class="v" id="rB">0.0 枚/分</span></div>
+  <div class="stat-row"><span class="k">A : B 占比</span><span class="v" id="ratio">—</span></div>
+  <div class="stat-row"><span class="k">台面存币</span><span class="v" id="onDeck">0 枚</span></div>
+  <div class="note">推板中线直推 A 孔,币堆中心的币沿中线直落入 A;B 孔偏离中线,只有被挤向右侧的币才能到达,且推板在 B 区末端的运动方向不直接对准孔口。同一推板行程下,B 的出奖率系统性低于 A。</div>
+</div>
+
+<div class="panel" id="ctrl">
+  <h3>机台控制</h3>
+  <div class="seg" id="modeSeg">
+    <button data-mode="camera" class="on">视角拖动</button>
+    <button data-mode="light">灯光拖动</button>
+  </div>
+  <label class="ctl"><span>灯光方位角 <b id="azV">0°</b></span><input type="range" id="az" min="0" max="360" value="35"></label>
+  <label class="ctl"><span>灯光高度角 <b id="elV">42°</b></span><input type="range" id="el" min="10" max="80" value="42"></label>
+  <div class="btn-row">
+    <button id="autoOrbit">自动环绕:关</button>
+  </div>
+  <label class="ctl"><span>推板行程(前后幅度) <b id="ampV">2.00</b></span><input type="range" id="amp" min="1.2" max="2.6" step="0.05" value="2.0"></label>
+  <div class="btn-row" style="margin-top:8px">
+    <button id="supBtn">支撑关系:关</button>
+    <button id="resetBtn">重置机台</button>
+  </div>
+  <label class="ctl"><span>外壳透明度 <b id="opV">12%</b></span><input type="range" id="op" min="0" max="45" value="12"></label>
+</div>
+
+<div class="panel" id="timeline">
+  <div id="tl-row">
+    <button id="playBtn">⏸ 暂停</button>
+    <button id="prevFrame">‹帧</button>
+    <input type="range" id="tlSlider" min="0" max="0" value="0">
+    <button id="nextFrame">帧›</button>
+    <span id="tLabel">0.00 s / 0.00 s</span>
+    <div class="seg" style="width:190px" id="speedSeg">
+      <button data-sp="0.25">0.25×</button>
+      <button data-sp="0.5">0.5×</button>
+      <button data-sp="1" class="on">1×</button>
+      <button data-sp="2">2×</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+ * 推币机仿真:确定性刚体物理(cannon-es)+ 全状态时间轴回溯
+ *  - 硬币为真实圆柱刚体,堆叠/坍塌/翻落全部由接触求解器按
+ *    真实支撑关系计算,无脚本化随机散开
+ *  - 固定步长 1/120s,每 2 步快照全部刚体状态 => 60Hz 时间轴
+ *  - 拖动时间轴 = 恢复那一帧的完整物理状态(位姿/速度/推板/灯光)
+ * ============================================================ */
+const CANVAS = document.getElementById('scene');
+const engine = new BABYLON.Engine(CANVAS, true, { stencil: true, antialias: true, preserveDrawingBuffer: false });
+const scene = new BABYLON.Scene(engine);
+scene.clearColor = new BABYLON.Color4(0.045, 0.055, 0.08, 1);
+
+/* ---------------- 几何常量(米) ---------------- */
+const DECK = { xMin: -3.8, xMax: 3.8, zMin: -3.0, zMax: 3.0, topY: 0 };
+const HOLE_A = { x0: -1.65, x1: 1.65, z0: 0.8, z1: 2.7 };          // 正对推板中线
+const HOLE_B = { x0: 1.75, x1: 3.6,  z0: 0.8, z1: 2.7 };          // 偏一侧
+const COIN_R = 0.28, COIN_H = 0.09, COIN_MASS = 0.05;
+const PUSHER = { xHalf: 3.5, zHalf: 0.25, y: 0.5, zRear: -2.3 };
+const SIM_DT = 1 / 120, RECORD_EVERY = 2, RECORD_DT = SIM_DT * RECORD_EVERY, MAX_FRAMES = 5400;
+const PERIOD = 6.0;                                               // 推板一个往复周期(秒)
+
+/* ---------------- 相机 / 灯光 ---------------- */
+const camera = new BABYLON.ArcRotateCamera('cam', Math.PI / 2, 1.05, 13.2,
+  new BABYLON.Vector3(0, 0.4, -0.2), scene);
+camera.attachControl(CANVAS, true);
+camera.lowerRadiusLimit = 6; camera.upperRadiusLimit = 24;
+camera.lowerBetaLimit = 0.25; camera.upperBetaLimit = 1.45;
+camera.wheelDeltaPercentage = 0.01;
+camera.panningSensibility = 0;
+
+const hemi = new BABYLON.HemisphericLight('hemi', new BABYLON.Vector3(0, 1, 0), scene);
+hemi.intensity = 0.45;
+const hemi2 = new BABYLON.HemisphericLight('hemi2', new BABYLON.Vector3(0, -1, 0.6), scene);
+hemi2.intensity = 0.18; hemi2.groundColor = new BABYLON.Color3(0.4, 0.45, 0.6);
+
+const lampTarget = new BABYLON.Vector3(0, 0.1, -0.3);
+const dirLight = new BABYLON.DirectionalLight('lamp', new BABYLON.Vector3(0, -1, 0), scene);
+dirLight.position = new BABYLON.Vector3(4, 8, 4);
+dirLight.intensity = 0.95;
+const shadow = new BABYLON.ShadowGenerator(2048, dirLight);
+shadow.bias = 0.0016; shadow.normalBias = 0.02;
+shadow.setDarkness(0.18);
+shadow.useExponentialShadowMap = true;
+
+/* 灯架可视化:一根吊杆 + 灯头,随方位角绕机台转 */
+const lampPole = BABYLON.MeshBuilder.CreateCylinder('pole', { height: 2.4, diameter: 0.07 }, scene);
+const lampHead = BABYLON.MeshBuilder.CreateSphere('head', { diameter: 0.42, segments: 16 }, scene);
+const lampArm = BABYLON.MeshBuilder.CreateCylinder('arm', { height: 1, diameter: 0.05 }, scene);
+lampArm.rotationQuaternion = new BABYLON.Quaternion();
+const lampMat = new BABYLON.StandardMaterial('lampMat', scene);
+lampMat.emissiveColor = new BABYLON.Color3(1, 0.85, 0.45);
+lampMat.disableLighting = true;
+[lampPole, lampHead, lampArm].forEach(m => { m.material = lampMat; });
+
+/* ---------------- 材质 ---------------- */
+function stdMat(name, color, spec = 0.6, rough = 64) {
+  const m = new BABYLON.StandardMaterial(name, scene);
+  m.diffuseColor = BABYLON.Color3.FromHexString(color);
+  m.specularColor = new BABYLON.Color3(spec, spec, spec);
+  m.specularPower = rough;
+  return m;
+}
+const deckMat = stdMat('deck', '#3a4252', 0.4, 48);
+const wallMat = stdMat('wall', '#2b323f', 0.3, 32);
+const pusherMat = stdMat('pusher', '#b03a2e', 0.5, 48);
+const binMatA = stdMat('binA', '#1d4e63', 0.5, 48); binMatA.alpha = 0.55;
+const binMatB = stdMat('binB', '#5d3327', 0.5, 48); binMatB.alpha = 0.55;
+const goldMat = stdMat('gold', '#f2c14e', 0.9, 96);
+const goldRimMat = stdMat('goldRim', '#d99a2b', 1, 128);
+const warnMat = stdMat('warn', '#7a2e26', 0.7, 64);
+warnMat.emissiveColor = new BABYLON.Color3(0.55, 0.08, 0.05);
+const warnRimMat = stdMat('warnRim', '#a33a2c', 0.7, 64);
+warnRimMat.emissiveColor = new BABYLON.Color3(0.6, 0.12, 0.06);
+
+/* ---------------- 物理世界 ---------------- */
+const world = new CANNON.World();
+world.gravity.set(0, -9.82, 0);   // cannon 0.6.2 构造函数不吃 gravity 选项,必须显式 set
+world.broadphase = new CANNON.SAPBroadphase(world);
+world.solver.iterations = 40;
+world.allowSleep = true;
+world.defaultContactMaterial.friction = 0.3;
+world.defaultContactMaterial.restitution = 0.05;
+const physCoin = new CANNON.Material('coin');
+const physDeck = new CANNON.Material('deck');
+world.addContactMaterial(new CANNON.ContactMaterial(physCoin, physDeck, { friction: 0.5, restitution: 0.04 }));
+world.addContactMaterial(new CANNON.ContactMaterial(physCoin, physCoin, { friction: 0.38, restitution: 0.02 }));
+
+function addStaticBox(cx, cy, cz, hx, hy, hz, mat, castShadow = false) {
+  const mesh = BABYLON.MeshBuilder.CreateBox('box', { width: hx * 2, height: hy * 2, depth: hz * 2 }, scene);
+  mesh.position.set(cx, cy, cz); mesh.material = mat;
+  mesh.receiveShadow = true; mesh.isPickable = false;
+  if (castShadow) { shadow.addShadowCaster(mesh); }
+  const body = new CANNON.Body({ mass: 0, material: physDeck, shape: new CANNON.Box(new CANNON.Vec3(hx, hy, hz)) });
+  body.position.set(cx, cy, cz);
+  world.addBody(body);
+  return { mesh, body };
+}
+
+/* 台面:用若干静态箱拼出带两个洞的地板(洞 = 没有地板的区域) */
+function buildDeck() {
+  const t = 0.1; // 地板厚度
+  // 后段实板 z[-3.0, 0.8]
+  addStaticBox(0, -t / 2, (-3.0 + 0.8) / 2, 3.8, t / 2, (0.8 - -3.0) / 2, deckMat);
+  // 前缘窄条 z[2.7, 3.0](窄于币径,币无法停留)
+  addStaticBox(0, -t / 2, 2.85, 3.8, t / 2, 0.15, deckMat);
+  // 洞区左侧实板 x[-3.8,-1.65]
+  addStaticBox((-3.8 - 1.65) / 2, -t / 2, (0.8 + 2.7) / 2, (3.8 - 1.65) / 2, t / 2, (2.7 - 0.8) / 2, deckMat);
+  // 洞区右侧窄条 x[3.6,3.8]
+  addStaticBox(3.7, -t / 2, 1.75, 0.1, t / 2, 0.95, deckMat);
+  // 两孔之间隔梁 x[1.65,1.75]
+  addStaticBox(1.7, -t / 2, 1.75, 0.05, t / 2, 0.95, deckMat);
+  // 围墙
+  addStaticBox(0, 1.25, -3.0, 3.8, 1.25, 0.1, wallMat, true);            // 后墙
+  addStaticBox(-3.8, 1.25, 0, 0.1, 1.25, 3.0, wallMat, true);           // 左墙
+  addStaticBox(3.8, 1.25, 0, 0.1, 1.25, 3.0, wallMat, true);            // 右墙
+  addStaticBox(0, 0.18, 3.0, 3.8, 0.18, 0.1, wallMat, true);            // 前低沿
+  // 两个洞下方的集币仓(透明,可见币道走向),加厚顶板防止高速币穿透
+  addStaticBox(0, -2.45, 1.75, 1.62, 0.25, 0.94, binMatA);
+  addStaticBox((1.75 + 3.6) / 2, -2.45, 1.75, (3.6 - 1.75) / 2 + 0.02, 0.25, 0.94, binMatB);
+  // 集币仓侧壁(半透明)
+  const chuteA = stdMat('chuteA', '#2a6f8c', 0.3, 32); chuteA.alpha = 0.22;
+  const chuteB = stdMat('chuteB', '#8c4a2a', 0.3, 32); chuteB.alpha = 0.22;
+  addStaticBox(-1.65, -1.05, 1.75, 0.05, 1.05, 0.95, chuteA);
+  addStaticBox(1.65, -1.05, 1.75, 0.05, 1.05, 0.95, chuteA);
+  addStaticBox(1.75, -1.05, 1.75, 0.03, 1.05, 0.95, chuteB);
+  addStaticBox(3.6, -1.05, 1.75, 0.03, 1.05, 0.95, chuteB);
+}
+buildDeck();
+
+/* ---------------- 半透明外壳 ---------------- */
+const shellMat = new BABYLON.StandardMaterial('shell', scene);
+shellMat.diffuseColor = new BABYLON.Color3(0.55, 0.7, 0.85);
+shellMat.alpha = 0.12; shellMat.specularColor = new BABYLON.Color3(0.2, 0.2, 0.2);
+shellMat.backFaceCulling = false;
+const shell = BABYLON.MeshBuilder.CreateBox('shell', { width: 8.0, height: 3.5, depth: 6.5 }, scene);
+shell.position.set(0, 1.5, 0); shell.material = shellMat;
+shell.isPickable = false;
+shell.enableEdgesRendering();
+shell.edgesWidth = 1.2;
+shell.edgesColor = new BABYLON.Color4(0.6, 0.75, 0.9, 0.55);
+
+/* 推板中线标识(强调 A 孔与推板中线正对) */
+const lineMat = new BABYLON.StandardMaterial('cline', scene);
+lineMat.emissiveColor = new BABYLON.Color3(0.3, 0.75, 1); lineMat.disableLighting = true; lineMat.alpha = 0.8;
+const centerLine = BABYLON.MeshBuilder.CreateBox('cline', { width: 0.035, height: 0.005, depth: 3.6 }, scene);
+centerLine.position.set(0, 0.006, -1.1); centerLine.material = lineMat; centerLine.isPickable = false;
+
+/* ---------------- 推板(运动学刚体) ---------------- */
+const pusherBody = new CANNON.Body({
+  mass: 0, type: CANNON.Body.KINEMATIC, material: physDeck,
+  shape: new CANNON.Box(new CANNON.Vec3(PUSHER.xHalf, PUSHER.y, PUSHER.zHalf))
+});
+pusherBody.position.set(0, PUSHER.y, PUSHER.zRear);
+world.addBody(pusherBody);
+const pusherMesh = BABYLON.MeshBuilder.CreateBox('pusher', {
+  width: PUSHER.xHalf * 2, height: PUSHER.y * 2, depth: PUSHER.zHalf * 2
+}, scene);
+pusherMesh.material = pusherMat; pusherMesh.receiveShadow = true;
+shadow.addShadowCaster(pusherMesh);
+const pusherMark = BABYLON.MeshBuilder.CreateBox('pmark', { width: 0.06, height: 0.9, depth: 0.02 }, scene);
+pusherMark.parent = pusherMesh; pusherMark.position.set(0, 0, -PUSHER.zHalf - 0.005);
+pusherMark.material = lineMat; pusherMark.isPickable = false;
+
+/* ---------------- 孔口标签 ---------------- */
+function makeLabel(text, color, x) {
+  const dt = new BABYLON.DynamicTexture('lbl', { width: 256, height: 80 }, scene, false);
+  dt.hasAlpha = true;
+  const m = new BABYLON.StandardMaterial('lblM', scene);
+  m.emissiveTexture = dt; m.disableLighting = true; m.alpha = 0.95;
+  const p = BABYLON.MeshBuilder.CreatePlane('lblP', { width: 1.7, height: 0.53 }, scene);
+  p.position.set(x, 0.62, 2.92); p.material = m; p.isPickable = false;
+  p.rotation.y = Math.PI; // 正面朝向 -Z 一侧的观察者
+  const draw = () => {
+    dt.clear(); const ctx = dt.getContext();
+    ctx.fillStyle = color; ctx.font = 'bold 38px "Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 128, 42);
+    dt.update();
+  };
+  draw();
+  return p;
+}
+makeLabel('A 中线孔', '#4fc3f7', 0);
+makeLabel('B 侧偏孔', '#ff8a65', 2.675);
+
+/* ---------------- 硬币(圆柱刚体) ---------------- */
+const coinShape = new CANNON.Cylinder(COIN_R, COIN_R, COIN_H, 24);
+// cannon 圆柱主轴是 Z 轴,Babylon 圆柱主轴是 Y 轴 => 形状局部绕 X 转 90° 对齐
+const coinShapeQ = new CANNON.Quaternion();
+coinShapeQ.setFromEuler(Math.PI / 2, 0, 0);
+// 主网格作为几何模板,clone() 共享同一份 GPU 几何,62 枚币只有 2 份顶点缓冲
+const coinMaster = BABYLON.MeshBuilder.CreateCylinder('coinMaster',
+  { height: COIN_H, diameter: COIN_R * 2, tessellation: 28 }, scene);
+coinMaster.material = goldMat;
+const rimMaster = BABYLON.MeshBuilder.CreateTorus('rimMaster',
+  { diameter: (COIN_R - 0.012) * 2, thickness: 0.036, tessellation: 28 }, scene);
+rimMaster.material = goldRimMat;
+
+/* 可复现的确定性随机(保证仿真可重复) */
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const coins = [];
+function createCoin(idx, x, y, z) {
+  const body = new CANNON.Body({ mass: COIN_MASS, material: physCoin, position: new CANNON.Vec3(x, y, z) });
+  body.addShape(coinShape, new CANNON.Vec3(0, 0, 0), coinShapeQ);
+  body.linearDamping = 0.12; body.angularDamping = 0.12;
+  body.sleepSpeedLimit = 0.06;
+  body.sleepTimeLimit = 0.6;
+  world.addBody(body);
+  const mesh = coinMaster.clone('coin');
+  mesh.rotationQuaternion = new BABYLON.Quaternion();
+  mesh.receiveShadow = true; mesh.isPickable = false;
+  const rim = rimMaster.clone('rim');
+  rim.parent = mesh; rim.isPickable = false;
+  rim.rotationQuaternion = new BABYLON.Quaternion(1, 0, 0, 0); // torus 默认在 XY 平面,绕 X 转 90° 套住 Y 轴币面
+  shadow.addShadowCaster(mesh);
+  coins.push({ idx, body, mesh, rim, active: true, timer: 0, rng: mulberry32(1000 + idx * 77) });
+}
+
+/* 按堆叠密度码成几摞:3 行 × 5 列,高度 3~6 枚,共 62 枚。
+ * 币堆摆在推板前方台面(推板最大前伸到 z≈-0.3),每周期只被向前推一点 */
+function stackCoins() {
+  const rng = mulberry32(20261201);
+  const heights = [
+    [3, 4, 5, 4, 3],
+    [4, 5, 6, 5, 4],
+    [3, 4, 5, 4, 3]
+  ];
+  const xs = [-2.6, -1.3, 0, 1.3, 2.6];          // 间距 1.3 > 币径 0.56,列间无穿插
+  const zs = [-0.55, 0.15, 0.72];                // 间距 0.7 > 币径,行间无穿插;最前行 0.72 < 0.8 在实板区
+  let idx = 0;
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 5; c++) {
+      const n = heights[r][c];
+      for (let k = 0; k < n; k++) {
+        const jx = (rng() - 0.5) * 0.035, jz = (rng() - 0.5) * 0.035;
+        createCoin(idx++, xs[c] + jx, COIN_H / 2 + 0.002 + k * (COIN_H + 0.002), zs[r] + jz);
+      }
+    }
+  }
+}
+stackCoins();
+coinMaster.dispose();   // 子网格已共享几何,释放模板自身
+rimMaster.dispose();
+
+/* ---------------- 仿真状态 ---------------- */
+let phase = 0;                 // 推板相位(秒)
+let amp = 2.0;                 // 推板行程幅度
+let az = THREE_RAD(35), el = THREE_RAD(42);
+function THREE_RAD(d) { return d * Math.PI / 180; }
+let autoOrbit = false;
+let countA = 0, countB = 0;
+let frames = [];               // 时间轴快照
+let frameIdx = 0;
+let paused = false, speed = 1;
+let acc = 0;
+
+function pusherZ(ph) { return PUSHER.zRear + amp * (0.5 - 0.5 * Math.cos((2 * Math.PI / PERIOD) * ph)); }
+
+function inHole(x, z, h) { return x >= h.x0 && x <= h.x1 && z >= h.z0 && z <= h.z1; }
+
+/* 预沉降:让初始摞放自然找稳,不录时间轴 */
+function preSettle() {
+  for (let s = 0; s < 140; s++) {
+    pusherBody.position.set(0, PUSHER.y, PUSHER.zRear);
+    pusherBody.velocity.set(0, 0, 0);
+    world.step(SIM_DT);
+  }
+  for (const c of coins) { c.body.velocity.setZero(); c.body.angularVelocity.setZero(); c.body.sleep(); }
+}
+preSettle();
+
+/* ---------------- 单步仿真(确定性固定步长) ---------------- */
+function simStep(dt) {
+  phase += dt;
+  if (autoOrbit) az = (az + 0.28 * dt) % (2 * Math.PI);
+
+  // 推板:运动学驱动,速度与位移同时给定 => 接触冲量真实
+  const z = pusherZ(phase);
+  const vz = (z - pusherBody.position.z) / dt;
+  pusherBody.velocity.set(0, 0, vz);
+  pusherBody.position.set(0, PUSHER.y, z);
+
+  world.step(dt);
+
+  // 仅唤醒推板正前方接触带内的睡眠币,避免过早唤醒整摞导致自震失稳
+  const pz = pusherBody.position.z;
+  for (const c of coins) {
+    const b = c.body, p = b.position;
+    if (b.sleepState === CANNON.Body.SLEEPING &&
+        p.z > pz + PUSHER.zHalf - 0.05 && p.z < pz + PUSHER.zHalf + 0.5 && p.y < 1.4) b.wakeUp();
+    // 睡眠体不参与重力积分,进入孔口上方必须唤醒,否则会水平悬浮飘出
+    if (b.sleepState === CANNON.Body.SLEEPING && c.active &&
+        (inHole(p.x, p.z, HOLE_A) || inHole(p.x, p.z, HOLE_B))) b.wakeUp();
+    // 数值保险:低于仓底即回补(仓底约 -2.7),不让任何币深坠
+    if (p.y < -3.2) respawnCoin(c);
+  }
+
+  for (const c of coins) {
+    const b = c.body, p = b.position;
+    if (c.active) {
+      // 低于台面平面即必然穿过了某个孔(孔外没有地板),按 x 归属最近的孔,只计一次。
+      // 用平面判定而非孔矩形,避免落孔后水平漂移出矩形范围而漏判、深坠
+      if (p.y < -0.3) {
+        c.active = false; c.timer = 0;
+        if (p.x < 1.7) countA++; else countB++;
+      }
+    } else {
+      // 已落仓的币:坠过仓口后短暂展示即回补,避免深坠和窄仓内高速堆积
+      if (p.y < -1.1) {
+        if (c.timer <= 0) c.timer = 0.5;
+        c.timer -= dt;
+        if (c.timer <= 0) respawnCoin(c);
+      }
+    }
+  }
+}
+
+function respawnCoin(c) {
+  const r = c.rng;
+  const x = -3.0 + r() * 6.0;
+  const zz = -1.45 + r() * 0.55;   // 落在推板前方的台面后段,可被重新推入币堆
+  c.active = true; c.timer = 0;
+  c.body.position.set(x, 0.18, zz);   // 台面上方一个币高,轻落而非高空抛下
+  c.body.quaternion.set(0, 0, 0, 1);
+  c.body.velocity.setZero(); c.body.angularVelocity.setZero();
+  c.body.wakeUp();
+}
+
+/* ---------------- 全状态快照 / 回溯 ----------------
+ * 每帧布局:[phase, az, el, autoOrbit, countA, countB,
+ *           每币 15 个:px py pz qx qy qz qw vx vy vz wx wy wz active timer] */
+const STRIDE = 15, HEAD = 6;
+function recordFrame() {
+  const f = new Float32Array(HEAD + coins.length * STRIDE);
+  f[0] = phase; f[1] = az; f[2] = el; f[3] = autoOrbit ? 1 : 0;
+  f[4] = countA; f[5] = countB;
+  for (let i = 0; i < coins.length; i++) {
+    const c = coins[i], b = c.body, o = HEAD + i * STRIDE;
+    f[o] = b.position.x; f[o + 1] = b.position.y; f[o + 2] = b.position.z;
+    f[o + 3] = b.quaternion.x; f[o + 4] = b.quaternion.y; f[o + 5] = b.quaternion.z; f[o + 6] = b.quaternion.w;
+    f[o + 7] = b.velocity.x; f[o + 8] = b.velocity.y; f[o + 9] = b.velocity.z;
+    f[o + 10] = b.angularVelocity.x; f[o + 11] = b.angularVelocity.y; f[o + 12] = b.angularVelocity.z;
+    f[o + 13] = c.active ? 1 : 0; f[o + 14] = c.timer;
+  }
+  frames.push(f);
+  if (frames.length > MAX_FRAMES) { frames.shift(); frameIdx--; }
+}
+function restoreFrame(k) {
+  const f = frames[k]; if (!f) return;
+  phase = f[0]; az = f[1]; el = f[2]; autoOrbit = f[3] > 0.5;
+  countA = f[4]; countB = f[5];
+  for (let i = 0; i < coins.length; i++) {
+    const c = coins[i], b = c.body, o = HEAD + i * STRIDE;
+    b.position.set(f[o], f[o + 1], f[o + 2]);
+    b.quaternion.set(f[o + 3], f[o + 4], f[o + 5], f[o + 6]);
+    b.velocity.set(f[o + 7], f[o + 8], f[o + 9]);
+    b.angularVelocity.set(f[o + 10], f[o + 11], f[o + 12]);
+    c.active = f[o + 13] > 0.5; c.timer = f[o + 14];
+    b.wakeUp();
+  }
+  pusherBody.velocity.set(0, 0, 0);
+  pusherBody.position.set(0, PUSHER.y, pusherZ(phase));
+  frameIdx = k;
+  const orbitBtn = document.getElementById('autoOrbit');
+  orbitBtn.textContent = '自动环绕:' + (autoOrbit ? '开' : '关');
+  orbitBtn.classList.toggle('on', autoOrbit);
+  updateLamp(); syncVisuals(); updateStats(); updateSupportViz();
+}
+recordFrame(); // 第 0 帧:初始稳态
+
+/* ---------------- 视觉同步 ---------------- */
+function syncVisuals() {
+  for (const c of coins) {
+    const b = c.body;
+    c.mesh.position.set(b.position.x, b.position.y, b.position.z);
+    c.mesh.rotationQuaternion.copyFromFloats(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w);
+  }
+  pusherMesh.position.set(pusherBody.position.x, pusherBody.position.y, pusherBody.position.z);
+}
+
+function updateLamp() {
+  const R = 7.5, ce = Math.cos(el), se = Math.sin(el);
+  const px = lampTarget.x + R * ce * Math.cos(az);
+  const py = lampTarget.y + R * se + 3.2;
+  const pz = lampTarget.z + R * ce * Math.sin(az);
+  dirLight.position.set(px, py, pz);
+  dirLight.direction = lampTarget.subtract(dirLight.position);
+  dirLight.intensity = 0.55 + 0.5 * se;               // 灯越低影子越长越淡,越高越浓
+  // 灯架
+  lampPole.position.set(px, (py + 3.4) / 2, pz);
+  lampHead.position.set(px, py, pz);
+  const armPos = new BABYLON.Vector3((px + lampTarget.x) / 2, (py + lampTarget.y) / 2, (pz + lampTarget.z) / 2);
+  lampArm.position.copyFrom(armPos);
+  const d = lampTarget.subtract(new BABYLON.Vector3(px, py, pz));
+  const len = d.length();
+  lampArm.scaling.y = len;
+  BABYLON.Quaternion.FromUnitVectorsToRef(
+    new BABYLON.Vector3(0, 1, 0), d.scale(1 / len), lampArm.rotationQuaternion);
+  document.getElementById('az').value = (az * 180 / Math.PI) % 360;
+  document.getElementById('el').value = el * 180 / Math.PI;
+  document.getElementById('azV').textContent = Math.round((az * 180 / Math.PI) % 360) + '°';
+  document.getElementById('elV').textContent = Math.round(el * 180 / Math.PI) + '°';
+}
+updateLamp();
+
+/* ---------------- 支撑关系分析(几何 + 接触判定) ---------------- */
+let showSupport = false, supportLines = null;
+function overSolid(x, z) {
+  if (z < HOLE_A.z0 || z > HOLE_A.z1) return true;
+  if (inHole(x, z, HOLE_A) || inHole(x, z, HOLE_B)) return false;
+  return true;
+}
+function updateSupportViz() {
+  if (supportLines) { supportLines.dispose(); supportLines = null; }
+  if (!showSupport) {
+    for (const c of coins) { c.mesh.material = goldMat; c.rim.material = goldRimMat; }
+    return;
+  }
+  const segs = [];
+  for (const c of coins) {
+    if (!c.active) { c.mesh.material = goldMat; c.rim.material = goldRimMat; continue; }
+    const p = c.body.position;
+    let supported = false;
+    // 台面支撑
+    if (Math.abs(p.y - COIN_H / 2) < 0.13 && overSolid(p.x, p.z)) supported = true;
+    // 下层硬币支撑:竖向间隔约一个币厚且水平投影重叠
+    for (const o of coins) {
+      if (o === c || !o.active) continue;
+      const q = o.body.position;
+      const dy = p.y - q.y, dx = p.x - q.x, dz = p.z - q.z;
+      if (dy > 0.045 && dy < 0.16 && dx * dx + dz * dz < 0.45 * 0.45 &&
+          Math.abs(c.body.velocity.y - o.body.velocity.y) < 0.6) {
+        supported = true;
+        segs.push([new BABYLON.Vector3(p.x, p.y, p.z), new BABYLON.Vector3(q.x, q.y + COIN_H / 2, q.z)]);
+      }
+    }
+    if (supported) { c.mesh.material = goldMat; c.rim.material = goldRimMat; }
+    else {
+      c.mesh.material = warnMat; c.rim.material = warnRimMat;   // 失去支撑 => 红色,下一帧将坍塌
+      segs.push([new BABYLON.Vector3(p.x, p.y, p.z), new BABYLON.Vector3(p.x, Math.max(p.y - 0.5, -2), p.z)]);
+    }
+  }
+  if (segs.length) {
+    supportLines = BABYLON.MeshBuilder.CreateLineSystem('sup', { lines: segs, updatable: true }, scene);
+    supportLines.color = new BABYLON.Color4(0.4, 0.95, 0.45, 0.7);
+    supportLines.isPickable = false;
+  }
+}
+
+/* ---------------- 统计面板 ---------------- */
+function updateStats() {
+  document.getElementById('cA').textContent = countA + ' 枚';
+  document.getElementById('cB').textContent = countB + ' 枚';
+  const total = countA + countB;
+  document.getElementById('barA').style.width = total ? (countA / total * 100) + '%' : '0%';
+  document.getElementById('barB').style.width = total ? (countB / total * 100) + '%' : '0%';
+  const mins = frameIdx * RECORD_DT / 60;
+  const rA = mins > 0.05 ? countA / mins : 0, rB = mins > 0.05 ? countB / mins : 0;
+  document.getElementById('rA').textContent = rA.toFixed(1) + ' 枚/分';
+  document.getElementById('rB').textContent = rB.toFixed(1) + ' 枚/分';
+  document.getElementById('ratio').textContent = total ? (countA / total * 100).toFixed(0) + '% : ' + (countB / total * 100).toFixed(0) + '%' : '—';
+  document.getElementById('onDeck').textContent = coins.filter(c => c.active).length + ' 枚';
+}
+
+/* ---------------- UI 交互 ---------------- */
+const $ = id => document.getElementById(id);
+let interactMode = 'camera';
+function setMode(m) {
+  interactMode = m;
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+  const tag = $('modeTag');
+  tag.textContent = m === 'camera' ? '视角模式' : '灯光模式';
+  tag.className = 'mode-tag ' + (m === 'camera' ? 'tag-cam' : 'tag-light');
+  if (m === 'light') camera.detachControl(); else camera.attachControl(CANVAS, true);
+  showHint(m === 'light' ? '在画面中拖动:旋转灯光方位 / 高度,观察阴影方向与浓淡变化' : '左键旋转视角 · 滚轮缩放 · 右键平移');
+}
+document.querySelectorAll('#modeSeg button').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+let hintTimer = null;
+function showHint(t) {
+  const h = $('hint'); h.textContent = t; h.classList.add('show');
+  clearTimeout(hintTimer); hintTimer = setTimeout(() => h.classList.remove('show'), 2600);
+}
+
+/* 画面拖动灯光 */
+let dragging = false, lastX = 0, lastY = 0;
+CANVAS.addEventListener('pointerdown', e => {
+  if (interactMode !== 'light') return;
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  CANVAS.setPointerCapture(e.pointerId);
+});
+CANVAS.addEventListener('pointermove', e => {
+  if (!dragging || interactMode !== 'light') return;
+  az = ((az - (e.clientX - lastX) * 0.01) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+  el = Math.min(1.35, Math.max(0.15, el - (e.clientY - lastY) * 0.01));
+  lastX = e.clientX; lastY = e.clientY;
+  updateLamp();
+});
+CANVAS.addEventListener('pointerup', () => { dragging = false; });
+
+$('az').oninput = e => { az = THREE_RAD(+e.target.value); updateLamp(); };
+$('el').oninput = e => { el = THREE_RAD(+e.target.value); updateLamp(); };
+$('autoOrbit').onclick = function () {
+  autoOrbit = !autoOrbit;
+  this.textContent = '自动环绕:' + (autoOrbit ? '开' : '关');
+  this.classList.toggle('on', autoOrbit);
+};
+$('amp').oninput = e => { amp = +e.target.value; $('ampV').textContent = amp.toFixed(2); };
+$('op').oninput = e => {
+  shellMat.alpha = (+e.target.value) / 100;
+  $('opV').textContent = e.target.value + '%';
+};
+$('supBtn').onclick = function () {
+  showSupport = !showSupport;
+  this.textContent = '支撑关系:' + (showSupport ? '开' : '关');
+  this.classList.toggle('on', showSupport);
+  updateSupportViz();
+};
+$('resetBtn').onclick = () => location.reload();
+
+/* 时间轴 */
+const tlSlider = $('tlSlider');
+function refreshTimeline() {
+  tlSlider.max = Math.max(0, frames.length - 1);
+  tlSlider.value = frameIdx;
+  $('tLabel').textContent = (frameIdx * RECORD_DT).toFixed(2) + ' s / ' + ((frames.length - 1) * RECORD_DT).toFixed(2) + ' s';
+}
+tlSlider.addEventListener('input', () => {
+  paused = true; $('playBtn').textContent = '▶ 播放';
+  restoreFrame(+tlSlider.value);
+  frames.length = frameIdx + 1;          // 从该帧重新分叉,丢弃其后的未来
+  refreshTimeline();
+});
+$('playBtn').onclick = function () {
+  if (frames.length >= MAX_FRAMES && frameIdx >= frames.length - 1) return;
+  paused = !paused;
+  this.textContent = paused ? '▶ 播放' : '⏸ 暂停';
+};
+$('prevFrame').onclick = () => { paused = true; $('playBtn').textContent = '▶ 播放'; if (frameIdx > 0) { restoreFrame(frameIdx - 1); refreshTimeline(); } };
+$('nextFrame').onclick = () => {
+  paused = true; $('playBtn').textContent = '▶ 播放';
+  if (frameIdx < frames.length - 1) { restoreFrame(frameIdx + 1); refreshTimeline(); }
+  else { // 末帧之后单步推演一帧
+    for (let s = 0; s < RECORD_EVERY; s++) simStep(SIM_DT);
+    recordFrame(); restoreFrame(frames.length - 1); refreshTimeline();
+  }
+};
+document.querySelectorAll('#speedSeg button').forEach(b => b.onclick = function () {
+  speed = +this.dataset.sp;
+  document.querySelectorAll('#speedSeg button').forEach(x => x.classList.toggle('on', x === this));
+});
+
+/* ---------------- 主循环 ---------------- */
+let stepCount = 0, statTick = 0, supportTick = 0;
+scene.onBeforeRenderObservable.add(() => {
+  const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);
+  if (!paused) {
+    acc += dt * speed;
+    let guard = 0;
+    while (acc >= SIM_DT && guard < 16) {
+      simStep(SIM_DT);
+      acc -= SIM_DT; stepCount++; guard++;
+      if (stepCount % RECORD_EVERY === 0) {
+        recordFrame();
+        frameIdx = frames.length - 1;
+      }
+    }
+    if (frames.length >= MAX_FRAMES && frameIdx >= MAX_FRAMES - 1) {
+      paused = true; $('playBtn').textContent = '▶ 播放';
+      showHint('时间轴已达 90 秒上限,可拖回任意帧或重置机台');
+    }
+  }
+  syncVisuals();
+  updateLamp();
+  if (++statTick % 24 === 0) { updateStats(); refreshTimeline(); }
+  if (showSupport && ++supportTick % 12 === 0) updateSupportViz();
+});
+
+window.addEventListener('resize', () => engine.resize());
+engine.runRenderLoop(() => scene.render());
+updateStats(); refreshTimeline();
+setMode('camera');
+</script>
+</body>
+</html>
