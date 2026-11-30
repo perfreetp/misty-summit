@@ -1,0 +1,698 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>收费车道栏杆机 · 内部传动剖视演示</title>
+<script src="vendor/fabric.min.js"></script>
+<script>if(typeof fabric==='undefined')document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/fabric.js/5.3.1/fabric.min.js"><\/script>');</script>
+<style>
+  :root{
+    --bg:#10151c; --panel:#171e28; --panel2:#1d2632; --line:#2b3646;
+    --fg:#dfe6ef; --mut:#8b99ab; --cast:#7f95ad; --cast-d:#4a5a6e;
+    --spring:#d98a3d; --cam:#5fa8d3; --rod:#c7d3e0; --danger:#e05252; --ok:#5fc88f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+    font:13px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+  header{padding:12px 18px;border-bottom:1px solid var(--line);display:flex;
+    align-items:baseline;gap:14px;flex-wrap:wrap}
+  header h1{font-size:16px;margin:0;font-weight:600}
+  header .sub{color:var(--mut);font-size:12px}
+  .wrap{padding:14px 18px;max-width:1240px;margin:0 auto}
+  .ctrlbar{display:flex;gap:16px;align-items:center;flex-wrap:wrap;
+    background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:14px}
+  .ctrlbar label{color:var(--mut);display:flex;align-items:center;gap:8px}
+  input[type=range]{accent-color:var(--cam)}
+  button{background:var(--panel2);color:var(--fg);border:1px solid var(--line);
+    border-radius:7px;padding:6px 12px;cursor:pointer;font-size:12px}
+  button:hover{border-color:var(--cam)}
+  .panels{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:980px){.panels{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  .panel h3{margin:0;padding:9px 14px;font-size:13px;font-weight:600;border-bottom:1px solid var(--line);
+    display:flex;justify-content:space-between;align-items:center}
+  .panel h3 .tag{font-weight:400;color:var(--mut);font-size:11px}
+  .canvas-host{position:relative;background:#0d1218}
+  canvas{display:block;width:100%;height:auto}
+  .pctrl{padding:8px 14px;border-top:1px solid var(--line);display:flex;gap:14px;
+    align-items:center;flex-wrap:wrap;font-size:12px}
+  .pctrl label{color:var(--mut);display:flex;align-items:center;gap:7px}
+  .readout{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-top:14px}
+  @media(max-width:760px){.readout{grid-template-columns:repeat(2,1fr)}}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 11px}
+  .stat .k{color:var(--mut);font-size:11px}
+  .stat .v{font-size:15px;font-weight:600;margin-top:2px}
+  .stat .v small{font-weight:400;color:var(--mut);font-size:11px}
+  .charts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+  @media(max-width:980px){.charts{grid-template-columns:1fr}}
+  .chartbox{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .chartbox h4{margin:0 0 6px;font-size:12px;font-weight:600;color:var(--mut)}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:12px;color:var(--mut);font-size:12px}
+  .legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+  .note{color:var(--mut);font-size:11px;margin-top:8px}
+  .badge{padding:2px 8px;border-radius:20px;font-size:11px;border:1px solid var(--line)}
+  .badge.oc{color:var(--danger);border-color:var(--danger)}
+  .badge.norm{color:var(--ok);border-color:var(--ok)}
+  .timeline{margin-top:14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+  .timeline .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .timeline input[type=range]{flex:1;min-width:200px}
+  .scrub-on{color:var(--cam)}
+</style>
+</head>
+<body>
+<header>
+  <h1>收费车道栏杆机 · 内部传动俯视剖视</h1>
+  <span class="sub">电机凸轮 → 直动推杆 → 连杆 → 摇臂(栏杆根部转轴) → 平衡弹簧 · 拖动曲柄联动 · 可回拖时间轴</span>
+</header>
+
+<div class="wrap">
+  <div class="ctrlbar">
+    <label>电机曲柄角 θ
+      <input id="angleSlider" type="range" min="0" max="360" step="0.5" value="0" style="width:200px">
+      <span id="angleVal">0.0°</span>
+    </label>
+    <button id="playBtn">▶ 自动旋转</button>
+    <label>弹簧刚度 k
+      <input id="kSlider" type="range" min="2" max="30" step="0.5" value="10" style="width:130px">
+      <span id="kVal">10 N/cm</span>
+    </label>
+    <span class="badge norm" id="modeBadge">正常啮合</span>
+    <span class="note" style="margin:0">提示：直接拖动画布上的曲柄圆柄，或用滑块；点击推杆显示行程与受力方向。</span>
+  </div>
+
+  <div class="panels">
+    <div class="panel">
+      <h3>小偏心凸轮 e=16 <span class="tag">摆角小 · 抬杆慢 · 所需扭矩低</span></h3>
+      <div class="canvas-host"><canvas id="cvsSmall" width="560" height="380"></canvas></div>
+      <div class="pctrl">
+        <label>手动落杆滑块
+          <input id="manSmall" type="range" min="0" max="40" step="0.5" value="0" style="width:150px">
+          <span id="manSmallVal">0 cm</span>
+        </label>
+        <span class="badge norm" id="ocSmall">正常</span>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>大偏心凸轮 e=32 <span class="tag">摆角大 · 抬杆快 · 所需扭矩高</span></h3>
+      <div class="canvas-host"><canvas id="cvsLarge" width="560" height="380"></canvas></div>
+      <div class="pctrl">
+        <label>手动落杆滑块
+          <input id="manLarge" type="range" min="0" max="40" step="0.5" value="0" style="width:150px">
+          <span id="manLargeVal">0 cm</span>
+        </label>
+        <span class="badge norm" id="ocLarge">正常</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="readout" id="readout"></div>
+
+  <div class="charts">
+    <div class="chartbox">
+      <h4>抬杆速度 dα/dθ（°/°）— 蓝：小偏心　橙：大偏心</h4>
+      <canvas id="chartSpeed" width="540" height="150"></canvas>
+    </div>
+    <div class="chartbox">
+      <h4>电机轴所需扭矩 |τ|（N·cm）— 同色对应</h4>
+      <canvas id="chartTorque" width="540" height="150"></canvas>
+    </div>
+  </div>
+
+  <div class="timeline">
+    <div class="row">
+      <strong style="font-size:12px">时间轴</strong>
+      <input id="scrub" type="range" min="0" max="0" step="1" value="0">
+      <span id="scrubInfo" class="note" style="margin:0">尚未录制 — 拖动曲柄或落杆滑块即自动记录</span>
+      <button id="clearHist">清空记录</button>
+    </div>
+    <div class="note">回拖时间轴时，凸轮、推杆、摇臂、栏杆与弹簧均恢复到该时刻姿态。</div>
+  </div>
+
+  <div class="legend">
+    <span><i style="background:var(--cast)"></i>铸件 / 箱体 / 摇臂</span>
+    <span><i style="background:var(--spring)"></i>平衡弹簧（铜色）</span>
+    <span><i style="background:var(--cam)"></i>凸轮 / 电机轴</span>
+    <span><i style="background:var(--rod)"></i>推杆 / 连杆（简化直杆）</span>
+    <span><i style="background:var(--danger)"></i>卡滞 / 越死点位置</span>
+  </div>
+</div>
+
+<script>
+/* ===================== 机构参数（像素=厘米同尺度） ===================== */
+const P = {
+  Ox: 92, Oy: 200,          // 电机轴 O
+  Fx: 300, Fy: 200,         // 摇臂支点 F = 栏杆根部转轴（真实支点）
+  lcon: 105,                // 连杆长度（推杆销 -> 摇臂销）
+  arm: 44,                  // 摇臂输入臂长
+  rollerR: 9,               // 滚子半径
+  chassisL: 288, chassisT: 60, chassisY: 200, chassisX: 56,
+  barrierLen: 200,
+  springX0: 150,            // 弹簧固定座
+  springFree: 72,           // 自由长度（推杆最左时趋近原长，压缩量随抬升角增大）
+};
+const CONFIGS = [
+  { key:'small', e:16, name:'小偏心 e=16', cvs:'cvsSmall', man:'manSmall', manVal:'manSmallVal', oc:'ocSmall', col:'#5fa8d3' },
+  { key:'large', e:32, name:'大偏心 e=32', cvs:'cvsLarge', man:'manLarge', manVal:'manLargeVal', oc:'ocLarge', col:'#e0913f' },
+];
+const state = {
+  theta: 0,                 // 电机曲柄角（弧度）
+  k: 10,                    // N/cm
+  manual: { small:0, large:0 },
+  showRod: { small:false, large:false },
+  overCenter: { small:false, large:false },
+  playing:false, scrubIndex:-1,
+};
+/* 历史记录：每次交互采样 */
+const hist = [];
+let recording = true;
+
+/* ===================== 运动学 ===================== */
+// 凸轮驱动下推杆滚子中心 x（直动从动件，偏距0）
+function camFollowerX(e, theta){
+  return P.Ox + e*Math.cos(theta) +
+    Math.sqrt(P.lcon*P.lcon - (e*Math.sin(theta))**2);
+}
+// 推杆实际位置 = 凸轮位置 + 手动越程（手动落杆可越过凸轮最大伸出，进入越死点区）
+function followerX(cfg){
+  const base = camFollowerX(cfg.e, state.theta);
+  return base + state.manual[cfg.key];
+}
+// 四杆求解：已知推杆销 P(xp, Oy)，摇臂销 A 满足 |FA|=arm, |PA|=lcon，取上支
+function rockerPhi(xp){
+  const dx = xp - P.Fx, dy = P.Oy - P.Fy;
+  const K = (P.arm*P.arm - P.lcon*P.lcon + dx*dx + dy*dy)/2;
+  const rho = dx*dx + dy*dy;
+  const disc = P.arm*P.arm*rho - K*K;
+  const s = Math.sqrt(Math.max(0,disc));
+  // 两支解，取 y 较小（画面上方）
+  const p1 = Math.atan2(K*dy + dx*s, K*dx - dy*s);
+  const p2 = Math.atan2(K*dy - dx*s, K*dx + dy*s);
+  return Math.sin(p1) < Math.sin(p2) ? p1 : p2;
+}
+// 初始（θ=0，手动0）摇臂角，用于把摇臂位移换算成栏杆抬升角
+const phi0 = {};
+CONFIGS.forEach(c => phi0[c.key] = rockerPhi(camFollowerX(c.e, 0)));
+
+function pose(cfg){
+  const e = cfg.e, th = state.theta;
+  const xCam = camFollowerX(e, th);
+  const xp = followerX(cfg);
+  const over = state.manual[cfg.key] > 0.5;   // 手动越程 => 越过凸轮死点
+  state.overCenter[cfg.key] = over;
+  const phi = rockerPhi(xp);
+  const alpha = -(phi - phi0[cfg.key]);       // 栏杆抬升角（向上为正，弧度）
+  // 摇臂销 A
+  const Ax = P.Fx + P.arm*Math.cos(phi);
+  const Ay = P.Fy + P.arm*Math.sin(phi);
+  // 弹簧（压簧，位于推杆上方）：固定座 -> 随动块
+  const blockX = xp - 6;
+  const sLen = Math.max(20, blockX - P.springX0);
+  const compression = Math.max(0, P.springFree - sLen);
+  const Fs = state.k * compression;           // 弹簧力 N
+  // 越死点时凸轮已脱离，反向受力来自外部压杆力（滑块越程换算）
+  const Fext = over ? state.k * state.manual[cfg.key] : 0;
+  // 数值导数
+  const h = 1e-4;
+  const dxp = (camFollowerX(e, th+h) - camFollowerX(e, th-h))/(2*h);
+  const phiP = rockerPhi(camFollowerX(e, th+h));
+  const phiM = rockerPhi(camFollowerX(e, th-h));
+  const dphi = (phiP - phiM)/(2*h);
+  const liftSpeed = -dphi * 180/Math.PI;      // dα/dθ，度/度
+  // 电机轴扭矩：虚功 τ = F·dx/dθ；越死点后凸轮脱离，驱动端扭矩记 0（外力直接作用于摇臂）
+  const torque = over ? 0 : Math.abs(Fs * dxp);
+  // 推杆行程（相对最左位）
+  const stroke = xp - (P.Ox - e + P.lcon);
+  return { e, th, xCam, xp, over, phi, alpha, Ax, Ay, blockX, sLen,
+           compression, Fs, Fext, liftSpeed, torque, stroke, dxp };
+}
+
+/* ===================== Fabric 画布 ===================== */
+const canvases = {};
+CONFIGS.forEach(c => canvases[c.key] = new fabric.Canvas(c.cvs, {
+  selection:false, backgroundColor:'#0d1218', hoverCursor:'pointer'
+}));
+
+function rect(cvs,x,y,w,h,fill,extra={}){
+  const o = new fabric.Rect(Object.assign({left:x,top:y,width:w,height:h,
+    fill,stroke:extra.stroke||'rgba(0,0,0,.35)',strokeWidth:1,
+    rx:extra.rx||0,ry:extra.ry||0,selectable:false},extra));
+  cvs.add(o); return o;
+}
+function circ(cvs,x,y,r,fill,extra={}){
+  const o = new fabric.Circle(Object.assign({left:x-r,top:y-r,radius:r,
+    fill,stroke:extra.stroke||'rgba(0,0,0,.4)',strokeWidth:1,selectable:false},extra));
+  cvs.add(o); return o;
+}
+function line(cvs,pts,stroke,w,extra={}){
+  const o = new fabric.Line(pts,Object.assign({stroke,strokeWidth:w,
+    selectable:false,strokeLineCap:'round'},extra));
+  cvs.add(o); return o;
+}
+function txt(cvs,s,x,y,extra={}){
+  const o = new fabric.Text(s,Object.assign({left:x,top:y,fill:extra.fill||'#8b99ab',
+    fontSize:extra.fontSize||11,fontFamily:'Segoe UI,Microsoft YaHei,sans-serif',
+    selectable:false},extra));
+  cvs.add(o); return o;
+}
+// 弹簧折线（压簧，铜色）
+function spring(cvs,x1,x2,y,coils=8){
+  const h = 11, step = (x2-x1)/(coils*2);
+  const pts=[x1,y];
+  for(let i=0;i<coils*2;i++){
+    pts.push(x1+step*(i+1), y+(i%2? -h:h));
+  }
+  pts.push(x2,y);
+  line(cvs,[x1,y,x1,y-16],'#d98a3d',3);
+  line(cvs,pts,'#d98a3d',2.2);
+  line(cvs,[x2,y,x2,y-16],'#d98a3d',3);
+}
+
+/* 箱体（俯视剖开）：右壁即栏杆根部侧，出口槽对准转轴 F */
+function drawChassis(cvs){
+  const {chassisL:L, chassisT:T, chassisY:cy, chassisX:x0} = P;
+  const y0 = cy - T, w = L, h = 2*T;
+  // 外壳铸件
+  rect(cvs,x0,y0,w,h,'rgba(127,149,173,.10)',{stroke:'#4a5a6e',strokeWidth:2,rx:8});
+  // 内壁剖面线（上下壁）
+  for(let xx=x0+10; xx<x0+w-14; xx+=14){
+    line(cvs,[xx,y0+4,xx+8,y0+12],'rgba(127,149,173,.25)',1);
+    line(cvs,[xx,y0+h-12,xx+8,y0+h-4],'rgba(127,149,173,.25)',1);
+  }
+  // 右壁栏杆出口槽（开槽，栏杆由此伸出机箱）
+  const wallX = x0+w;
+  rect(cvs,wallX-4,cy-13,8,26,'#0d1218',{stroke:'#4a5a6e',strokeWidth:1.5});
+  txt(cvs,'机箱（俯视剖视）',x0+10,y0+8,{fontSize:10});
+  // 支点 F 铸件基座
+  circ(cvs,P.Fx,P.Fy,15,'rgba(127,149,173,.25)',{stroke:'#7f95ad',strokeWidth:2});
+}
+
+function render(cfg){
+  const cvs = canvases[cfg.key];
+  cvs.clear(); cvs.backgroundColor='#0d1218';
+  const ps = pose(cfg);
+  drawChassis(cvs);
+
+  /* ---- 电机轴 + 凸轮（偏心圆盘） ---- */
+  // 电机座铸件
+  rect(cvs,P.Ox-30,P.Oy-26,26,52,'#4a5a6e',{rx:4});
+  txt(cvs,'电机',P.Ox-28,P.Oy-44,{fontSize:10});
+  // 轴
+  circ(cvs,P.Ox,P.Oy,6,'#2b3646',{stroke:'#5fa8d3',strokeWidth:2});
+  // 偏心凸轮中心
+  const cx = P.Ox + cfg.e*Math.cos(ps.th), cy = P.Oy + cfg.e*Math.sin(ps.th);
+  const camR = 26;
+  circ(cvs,cx,cy,camR,'rgba(95,168,211,.28)',{stroke:'#5fa8d3',strokeWidth:2.5});
+  // 曲柄柄（轴 -> 凸轮偏心点），可拖圆柄
+  line(cvs,[P.Ox,P.Oy,cx,cy],'#5fa8d3',4);
+  const handle = circ(cvs,cx,cy,8,'#8fd0f0',{stroke:'#fff',strokeWidth:1.5,hoverCursor:'grab'});
+  handle.data = {crank:true, cfg:cfg.key};
+  // 角度参考刻度
+  line(cvs,[P.Ox,P.Oy-34,P.Ox,P.Oy-30],'#3a4656',1);
+  txt(cvs,'θ',P.Ox+10,P.Oy-30,{fontSize:11,fill:'#5fa8d3'});
+
+  /* ---- 推杆（直动从动件） ---- */
+  const py = P.Oy;
+  // 导轨
+  line(cvs,[cx+camR,py-14,P.Fx-30,py-14],'#2b3646',2);
+  line(cvs,[cx+camR,py+14,P.Fx-30,py+14],'#2b3646',2);
+  // 滚子（与凸轮接触；越死点时画出间隙）
+  const rollX = ps.xCam;
+  circ(cvs,rollX,py,P.rollerR,'#c7d3e0',{stroke:'#8b99ab',strokeWidth:1.5});
+  if(ps.over){
+    // 凸轮与滚子脱离接触，标记间隙
+    line(cvs,[cx+camR,cy,rollX-P.rollerR,py],'#e05252',1.5,{strokeDashArray:[4,3]});
+    txt(cvs,'脱离',cx+camR+4,cy-22,{fontSize:10,fill:'#e05252'});
+  }
+  // 推杆直杆（滚子中心 -> 推杆销 P）
+  line(cvs,[rollX,py,ps.xp,py],'#c7d3e0',7);
+  const pinP = circ(cvs,ps.xp,py,5,'#e6edf5',{stroke:'#5a6b7e',strokeWidth:1.5});
+  pinP.data = {rod:true, cfg:cfg.key};
+  // 推杆可点击热区（透明宽带）
+  const hit = new fabric.Rect({left:rollX,top:py-16,width:Math.max(10,ps.xp-rollX),
+    height:32,fill:'transparent',selectable:false,hoverCursor:'pointer'});
+  hit.data = {rod:true, cfg:cfg.key};
+  cvs.add(hit);
+
+  /* ---- 连杆（简化直杆，真实支点间距 lcon） ---- */
+  line(cvs,[ps.xp,py,ps.Ax,ps.Ay],'#9fb2c6',4.5,{strokeDashArray:[]});
+  circ(cvs,ps.Ax,ps.Ay,4.5,'#e6edf5',{stroke:'#5a6b7e'});
+  txt(cvs,'连杆 L='+P.lcon,(ps.xp+ps.Ax)/2-18,(py+ps.Ay)/2-16,{fontSize:10});
+
+  /* ---- 摇臂（绕真实支点 F） ---- */
+  line(cvs,[P.Fx,P.Fy,ps.Ax,ps.Ay],'#7f95ad',9,{strokeLineCap:'round'});
+  circ(cvs,P.Fx,P.Fy,5,'#dfe6ef',{stroke:'#4a5a6e',strokeWidth:2});
+  txt(cvs,'摇臂 a='+P.arm,P.Fx-30,P.Fy+18,{fontSize:10});
+  txt(cvs,'栏杆根部转轴 F',P.Fx-44,P.Fy+32,{fontSize:10,fill:'#7f95ad'});
+
+  /* ---- 平衡弹簧（压簧，铜色，压缩量随角度变） ---- */
+  spring(cvs,P.springX0,ps.blockX,py-22);
+  rect(cvs,P.springX0-7,py-38,7,32,'#6e4a22',{rx:2});           // 固定座
+  rect(cvs,ps.blockX-3,py-38,7,32,'#6e4a22',{rx:2});           // 随动块
+  txt(cvs,'平衡弹簧',P.springX0-14,py-42,{fontSize:10,fill:'#d98a3d'});
+  txt(cvs,'压缩量 '+ps.compression.toFixed(1)+' cm',P.springX0+70,py-42,
+      {fontSize:10,fill:'#d98a3d'});
+
+  /* ---- 栏杆（绕真实支点 F 旋转，角度由摇臂长+支点位置实时算出） ---- */
+  const alphaDeg = ps.alpha*180/Math.PI;
+  // 先构造子对象，再成组（避免空组 add 后包围盒漂移）
+  const barrierObjs = [];
+  const seg = 6;
+  for(let i=0;i<seg;i++){
+    const w = P.barrierLen/seg;
+    barrierObjs.push(new fabric.Rect({left:i*w, top:-5, width:w, height:10,
+      fill:i%2? '#e8eef5':'#d94b4b', stroke:'rgba(0,0,0,.35)', strokeWidth:.6,
+      selectable:false}));
+  }
+  // 根部轴套（铸件色）
+  barrierObjs.push(new fabric.Circle({left:-9,top:-9,radius:9,fill:'#4a5a6e',
+    stroke:'#7f95ad',strokeWidth:2,selectable:false}));
+  const grp = new fabric.Group(barrierObjs,{selectable:false,
+    originX:'left', originY:'center', angle:-alphaDeg,
+    left:P.Fx, top:P.Fy});
+  cvs.add(grp);
+  // α 标注固定在支点 F 外侧下方，不随栏杆旋转遮挡
+  txt(cvs,'栏杆 α='+alphaDeg.toFixed(1)+'°',P.Fx-40,P.Fy+52,
+      {fontSize:11,fill:'#dfe6ef'});
+
+  /* ---- 越死点 / 卡滞标记 ---- */
+  if(ps.over){
+    // 红色警示：固定在机箱下方空区，避免压住弹簧标签
+    const wx = P.chassisX + 12, wy = P.Oy + 44;
+    const tri = new fabric.Triangle({left:wx,top:wy,width:18,height:16,
+      fill:'rgba(224,82,82,.25)',stroke:'#e05252',strokeWidth:2,selectable:false});
+    cvs.add(tri);
+    txt(cvs,'!',wx+6,wy+2,{fontSize:12,fill:'#e05252',fontWeight:'bold'});
+    txt(cvs,'卡滞：推杆越过凸轮死点，摇臂反向受力',wx+26,wy+2,
+        {fontSize:10,fill:'#e05252'});
+    // 反向受力箭头（推杆下方，指向 +x）
+    arrow(cvs,ps.xp-44,py+22,ps.xp+10,py+22,'#e05252');
+    txt(cvs,'反向力',ps.xp-48,py+28,{fontSize:9,fill:'#e05252'});
+  } else {
+    // 平时在凸轮死点（推杆最大伸出位）留一个淡刻度（贴下导轨外侧）
+    const xDead = P.Ox + cfg.e + P.lcon;
+    line(cvs,[xDead,py+16,xDead,py+21],'rgba(224,82,82,.5)',1.5);
+  }
+
+  /* ---- 选中推杆才显示行程与受力方向（平时干净） ---- */
+  if(state.showRod[cfg.key]){
+    const xMin = P.Ox - cfg.e + P.lcon;
+    const xMax = P.Ox + cfg.e + P.lcon;
+    // 行程标尺（机箱顶部空带，仅图形刻度）
+    const sy = py-58;
+    line(cvs,[xMin,sy,xMax,sy],'#8fd0f0',1.5);
+    line(cvs,[xMin,sy-4,xMin,sy+4],'#8fd0f0',1.5);
+    line(cvs,[xMax,sy-4,xMax,sy+4],'#8fd0f0',1.5);
+    line(cvs,[xMin,sy,ps.xp,sy],'#8fd0f0',3);
+    // 行程文字放机箱最底部（与卡滞警示同区，但二者不同时出现在推杆选中常态）
+    txt(cvs,'行程 '+(xMax-xMin).toFixed(1)+' cm　当前位移 '+ps.stroke.toFixed(1)+' cm',
+        P.chassisX+12,py+48,{fontSize:10,fill:'#8fd0f0'});
+    // 受力方向：正常时压簧推推杆向 -x；越死点后外压力反向 +x（贴推杆上沿）
+    const dir = ps.over ? 1 : -1;
+    const ax = ps.xp + dir*34;
+    arrow(cvs,ps.xp,py+10,ax,py+10, ps.over?'#e05252':'#8fd0f0');
+    txt(cvs, ps.over ? ('外压力 F='+ps.Fext.toFixed(1)+'N（反向）')
+                     : ('弹簧受力 F='+ps.Fs.toFixed(1)+'N'),
+        Math.min(ps.xp,ax)-8,py+14,
+        {fontSize:10,fill: ps.over?'#e05252':'#8fd0f0'});
+  }
+  cvs.requestRenderAll();
+  return ps;
+}
+function arrow(cvs,x1,y1,x2,y2,col){
+  line(cvs,[x1,y1,x2,y2],col,2);
+  const ang = Math.atan2(y2-y1,x2-x1), s=7;
+  line(cvs,[x2,y2,x2-s*Math.cos(ang-.5),y2-s*Math.sin(ang-.5)],col,2);
+  line(cvs,[x2,y2,x2-s*Math.cos(ang+.5),y2-s*Math.sin(ang+.5)],col,2);
+}
+
+/* ===================== 交互：拖曲柄 / 点推杆 ===================== */
+CONFIGS.forEach(cfg=>{
+  const cvs = canvases[cfg.key];
+  let dragging=false;
+  cvs.on('mouse:down',opt=>{
+    const d = opt.target && opt.target.data;
+    if(d && d.crank){ dragging=true; cvs.setCursor('grabbing'); beginGesture(); }
+    if(d && d.rod){ state.showRod[cfg.key] = !state.showRod[cfg.key]; renderAll(); }
+  });
+  cvs.on('mouse:move',opt=>{
+    if(!dragging) return;
+    const p = cvs.getPointer(opt.e);
+    const th = Math.atan2(p.y-P.Oy, p.x-P.Ox);
+    setTheta(th < 0 ? th+2*Math.PI : th);
+  });
+  cvs.on('mouse:up',()=>{ dragging=false; cvs.setCursor('pointer'); });
+});
+
+function setTheta(th){
+  state.theta = th;
+  document.getElementById('angleSlider').value = (th*180/Math.PI).toFixed(1);
+  document.getElementById('angleVal').textContent = (th*180/Math.PI).toFixed(1)+'°';
+  renderAll(); sample();
+}
+
+/* ===================== 手动落杆滑块 ===================== */
+CONFIGS.forEach(cfg=>{
+  const el = document.getElementById(cfg.man);
+  el.addEventListener('input',()=>{
+    beginGesture();
+    state.manual[cfg.key] = parseFloat(el.value);
+    document.getElementById(cfg.manVal).textContent = el.value+' cm';
+    renderAll(); sample();
+  });
+});
+
+/* ===================== 弹簧刚度 ===================== */
+document.getElementById('kSlider').addEventListener('input',e=>{
+  state.k = parseFloat(e.target.value);
+  document.getElementById('kVal').textContent = state.k+' N/cm';
+  renderAll(); drawCharts();
+});
+document.getElementById('angleSlider').addEventListener('input',e=>{
+  beginGesture();
+  setTheta(parseFloat(e.target.value)*Math.PI/180);
+});
+
+/* ===================== 自动旋转 ===================== */
+let playTimer=null;
+document.getElementById('playBtn').addEventListener('click',()=>{
+  state.playing=!state.playing;
+  document.getElementById('playBtn').textContent = state.playing?'⏸ 暂停':'▶ 自动旋转';
+  if(state.playing){ beginGesture();
+    playTimer=setInterval(()=>{
+      let th=state.theta+0.03; if(th>2*Math.PI)th-=2*Math.PI;
+      setTheta(th);
+    },30);
+  } else clearInterval(playTimer);
+});
+
+/* ===================== 历史 / 时间轴 ===================== */
+function beginGesture(){
+  // 若正在回拖，先回到实时（继续追加）
+  if(state.scrubIndex>=0){ state.scrubIndex=-1; recording=true;
+    document.getElementById('scrub').value = hist.length-1; }
+}
+function sample(){
+  if(!recording) return;
+  hist.push({th:state.theta,
+    mSmall:state.manual.small, mLarge:state.manual.large, t:performance.now()});
+  if(hist.length>4000) hist.shift();
+  const sc=document.getElementById('scrub');
+  sc.max=Math.max(0,hist.length-1); sc.value=hist.length-1;
+  document.getElementById('scrubInfo').textContent='已录 '+hist.length+' 帧';
+}
+document.getElementById('scrub').addEventListener('input',e=>{
+  if(!hist.length) return;
+  const idx=parseInt(e.target.value);
+  state.scrubIndex=idx; recording=false;
+  const s=hist[idx];
+  state.theta=s.th;
+  state.manual.small=s.mSmall; state.manual.large=s.mLarge;
+  document.getElementById('manSmall').value=s.mSmall;
+  document.getElementById('manLarge').value=s.mLarge;
+  document.getElementById('manSmallVal').textContent=s.mSmall+' cm';
+  document.getElementById('manLargeVal').textContent=s.mLarge+' cm';
+  document.getElementById('angleSlider').value=(s.th*180/Math.PI).toFixed(1);
+  document.getElementById('angleVal').textContent=(s.th*180/Math.PI).toFixed(1)+'°';
+  document.getElementById('scrubInfo').textContent=
+    '回拖至第 '+idx+' / '+ (hist.length-1) +' 帧（只读姿态）';
+  renderAll();
+});
+document.getElementById('clearHist').addEventListener('click',()=>{
+  hist.length=0; recording=true; state.scrubIndex=-1;
+  const sc=document.getElementById('scrub'); sc.max=0; sc.value=0;
+  document.getElementById('scrubInfo').textContent='记录已清空';
+});
+
+/* ===================== 读数 / 状态徽标 ===================== */
+function renderAll(){
+  const rows=[];
+  CONFIGS.forEach(cfg=>{
+    const ps=render(cfg);
+    const oc=state.overCenter[cfg.key];
+    const badge=document.getElementById(cfg.oc);
+    badge.textContent = oc?'越死点·反向受力':'正常';
+    badge.className = 'badge '+(oc?'oc':'norm');
+    rows.push(ps);
+  });
+  const anyOc = CONFIGS.some(c=>state.overCenter[c.key]);
+  const mb=document.getElementById('modeBadge');
+  mb.textContent = anyOc?'越死点 / 卡滞状态':'正常啮合';
+  mb.className = 'badge '+(anyOc?'oc':'norm');
+  // 读数表
+  const el=document.getElementById('readout');
+  el.innerHTML = CONFIGS.map((cfg,i)=>{
+    const p=rows[i];
+    return `<div class="stat"><div class="k">${cfg.name} 抬杆角 α</div>
+      <div class="v">${(p.alpha*180/Math.PI).toFixed(1)}<small> °</small></div></div>
+    <div class="stat"><div class="k">推杆位移</div>
+      <div class="v">${p.stroke.toFixed(1)}<small> cm</small></div></div>
+    <div class="stat"><div class="k">弹簧压缩 / 力</div>
+      <div class="v">${p.compression.toFixed(1)}<small> cm / ${p.Fs.toFixed(0)}N</small></div></div>
+    <div class="stat"><div class="k">抬杆速度 dα/dθ</div>
+      <div class="v">${p.liftSpeed.toFixed(3)}<small> °/°</small></div></div>
+    <div class="stat"><div class="k">电机扭矩 |τ|</div>
+      <div class="v">${p.torque.toFixed(1)}<small> N·cm</small></div></div>
+    <div class="stat"><div class="k">状态</div>
+      <div class="v" style="font-size:13px;color:${p.over?'#e05252':'#5fc88f'}">
+        ${p.over?'越死点':'正常'}</div></div>`;
+  }).join('');
+  drawCharts();
+}
+
+/* ===================== 对照曲线 ===================== */
+function sweep(cfg){
+  const N=120, arr=[];
+  const savedTh=state.theta, savedM=state.manual[cfg.key];
+  state.manual[cfg.key]=0;
+  for(let i=0;i<=N;i++){
+    state.theta=i/N*2*Math.PI;
+    arr.push(pose(cfg));
+  }
+  state.theta=savedTh; state.manual[cfg.key]=savedM;
+  return arr;
+}
+function drawChart(canvasId, accessor, unit){
+  const cv=document.getElementById(canvasId);
+  const ctx=cv.getContext('2d');
+  const W=cv.width,H=cv.height,pad=34;
+  ctx.clearRect(0,0,W,H);
+  ctx.strokeStyle='#2b3646'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(pad,8); ctx.lineTo(pad,H-22); ctx.lineTo(W-8,H-22); ctx.stroke();
+  const data=CONFIGS.map(c=>({c:c,pts:sweep(c).map(accessor)}));
+  const maxV=Math.max(...data.flatMap(d=>d.pts),1e-6)*1.1;
+  ctx.strokeStyle='#6b7889'; ctx.fillStyle='#8b99ab'; ctx.font='10px sans-serif';
+  ctx.fillText(unit,6,14);
+  ctx.fillText('0',W-14,H-12); ctx.fillText('360°',W-40,H-12);
+  data.forEach(d=>{
+    ctx.beginPath();
+    d.pts.forEach((v,i)=>{
+      const x=pad+i/(d.pts.length-1)*(W-pad-12);
+      const y=H-22-(v/maxV)*(H-34);
+      i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+    });
+    ctx.strokeStyle=d.c.col; ctx.lineWidth=2; ctx.stroke();
+  });
+  // 当前 θ 游标
+  const cur=state.theta/(2*Math.PI)*(W-pad-12)+pad;
+  ctx.strokeStyle='rgba(223,230,239,.6)'; ctx.setLineDash([4,3]); ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(cur,8); ctx.lineTo(cur,H-22); ctx.stroke(); ctx.setLineDash([]);
+}
+function drawCharts(){
+  drawChart('chartSpeed',p=>Math.max(0,p.liftSpeed),'°/°');
+  drawChart('chartTorque',p=>p.torque,'N·cm');
+}
+
+/* ===================== 启动 ===================== */
+renderAll();
+
+/* ===================== 无头自测钩子 ===================== */
+window.__selftest = function(){
+  const R = { steps:[], pass:true };
+  const ok = (name, cond, detail) => { R.steps.push({name, ok:!!cond, detail}); if(!cond) R.pass=false; };
+  ok('fabric loaded', typeof fabric!=='undefined', fabric && fabric.version);
+  ok('two canvases', canvases.small && canvases.large);
+
+  // 1. 整周联动：栏杆摆角范围
+  const sweepMax = {};
+  for(let d=0; d<=360; d+=10){
+    setTheta(d*Math.PI/180);
+    CONFIGS.forEach(c=>{ const p=pose(c); sweepMax[c.key]=Math.max(sweepMax[c.key]||0, p.alpha*180/Math.PI); });
+  }
+  ok('large-e reaches ~90°', sweepMax.large>88 && sweepMax.large<94, sweepMax.large.toFixed(1));
+  ok('small-e ~40°', sweepMax.small>35 && sweepMax.small<46, sweepMax.small.toFixed(1));
+
+  // 2. 手动落杆 -> 越死点、摇臂反向
+  setTheta(0);
+  const before = pose(CONFIGS[1]).alpha;
+  state.manual.large = 24; renderAll();
+  const after = pose(CONFIGS[1]);
+  ok('over-center flag', after.over===true);
+  ok('rocker reverses (alpha negative)', after.alpha < before - 0.5,
+     `before ${before.toFixed(2)} after ${after.alpha.toFixed(2)}`);
+  ok('Fext>0 in over-center', after.Fext>0, after.Fext.toFixed(1));
+  ok('cam torque 0 after disengage', after.torque===0);
+  ok('jammed badge shown', document.getElementById('ocLarge').classList.contains('oc'));
+
+  // 3. 弹簧压缩量随角度变化
+  state.manual.large=0;
+  setTheta(0); const c0=pose(CONFIGS[1]).compression;
+  setTheta(Math.PI); const c1=pose(CONFIGS[1]).compression;
+  ok('spring compression varies with angle', Math.abs(c1-c0)>10, `${c0.toFixed(1)} -> ${c1.toFixed(1)}`);
+
+  // 4. 点推杆才显示行程
+  const objsBefore = canvases.large.getObjects().length;
+  state.showRod.large = true; renderAll();
+  const objsAfter = canvases.large.getObjects().length;
+  ok('rod hidden by default then shown', objsAfter>objsBefore, `${objsBefore} -> ${objsAfter}`);
+  state.showRod.large=false; renderAll();
+
+  // 5. 历史记录 + 时间轴回拖姿态一致
+  const histLen0 = hist.length;
+  setTheta(1.234);
+  const snap = { th:state.theta, m:state.manual.large, alpha:pose(CONFIGS[0]).alpha,
+                 xp:pose(CONFIGS[0]).xp, comp:pose(CONFIGS[0]).compression };
+  setTheta(2.0);
+  ok('history recorded', hist.length>histLen0, hist.length+' frames');
+  const idx = hist.length-2;
+  document.getElementById('scrub').value = idx;
+  document.getElementById('scrub').dispatchEvent(new Event('input'));
+  const restored = pose(CONFIGS[0]);
+  ok('scrub restores theta', Math.abs(restored.th-snap.th)<1e-9, `${restored.th} vs ${snap.th}`);
+  ok('scrub restores follower', Math.abs(restored.xp-snap.xp)<1e-9);
+  ok('scrub restores spring', Math.abs(restored.compression-snap.comp)<1e-9);
+  ok('scrub restores rocker angle', Math.abs(restored.alpha-snap.alpha)<1e-9);
+  ok('recording paused while scrubbing', recording===false);
+  // 回拖期间产生的交互帧不应写入历史
+  const histFrozen = hist.length;
+  renderAll();
+  ok('scrub does not append frames', hist.length===histFrozen, hist.length+' frames');
+
+  // 6. 对照：大偏心最大抬杆速度与扭矩均高于小偏心
+  state.scrubIndex=-1; recording=true; state.manual.small=0; state.manual.large=0;
+  const sp = {small:0,large:0}, tq={small:0,large:0};
+  for(let d=0;d<=360;d+=5){ setTheta(d*Math.PI/180);
+    CONFIGS.forEach(c=>{ const p=pose(c); sp[c.key]=Math.max(sp[c.key],p.liftSpeed);
+      tq[c.key]=Math.max(tq[c.key],p.torque); }); }
+  ok('large-e faster lift', sp.large>sp.small, `${sp.small.toFixed(3)} vs ${sp.large.toFixed(3)}`);
+  ok('large-e higher torque', tq.large>tq.small, `${tq.small.toFixed(0)} vs ${tq.large.toFixed(0)}`);
+
+  return R;
+};
+/* ?test=1 时无头自测并把结果写入 DOM */
+if(new URLSearchParams(location.search).get('test')==='1'){
+  window.addEventListener('load',()=>setTimeout(()=>{
+    let r;
+    try{ r = window.__selftest(); }
+    catch(err){ r = {pass:false, error:String(err && err.stack || err), steps:[]}; }
+    const pre=document.createElement('pre');
+    pre.id='selftest-result';
+    pre.textContent='SELFTEST '+ (r.pass?'PASS':'FAIL') +'\n'+
+      r.steps.map(s=>`${s.ok?'PASS':'FAIL'}  ${s.name}${s.detail!==undefined?('  ['+s.detail+']'):''}`).join('\n')+
+      (r.error?('\nERROR '+r.error):'');
+    document.body.appendChild(pre);
+  },300));
+}
+</script>
+</body>
+</html>
