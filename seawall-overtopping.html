@@ -1,0 +1,842 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>海堤越浪交互演示</title>
+<style>
+  :root{
+    --bg:#0e141c; --panel:#161f2b; --panel2:#1d2937; --line:#2a394a;
+    --fg:#dbe4ee; --dim:#8fa1b5; --accent:#4db8ff; --accent2:#ffb020;
+    --ok:#37c97f; --warn:#ffb020; --bad:#ff5d5d; --cyan:#39d0d8;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);
+    font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;font-size:13px}
+  #app{display:flex;height:100vh;overflow:hidden}
+  /* ---------- 左侧控制面板 ---------- */
+  #panel{width:306px;min-width:306px;height:100%;overflow-y:auto;background:var(--panel);
+    border-right:1px solid var(--line);padding:14px 14px 24px;z-index:5}
+  #panel h1{font-size:16px;margin:2px 0 2px;letter-spacing:.5px}
+  #panel .sub{color:var(--dim);font-size:11px;margin-bottom:12px}
+  .sec{background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+    padding:10px 11px;margin-bottom:10px}
+  .sec h2{font-size:12px;margin:0 0 8px;color:var(--accent);font-weight:600;
+    display:flex;justify-content:space-between;align-items:center}
+  .sec h2 .unit{color:var(--dim);font-weight:400;font-size:11px}
+  label.row{display:flex;justify-content:space-between;align-items:center;margin:7px 0 4px;color:var(--dim)}
+  label.row b{color:var(--fg);font-weight:600;font-variant-numeric:tabular-nums}
+  input[type=range]{width:100%;accent-color:var(--accent);cursor:pointer}
+  .seg{display:flex;gap:6px;margin-top:4px}
+  .seg button{flex:1}
+  button{background:#243243;color:var(--fg);border:1px solid var(--line);border-radius:8px;
+    padding:7px 6px;font-size:12px;cursor:pointer;transition:background .15s,border-color .15s}
+  button:hover{background:#2d3f54}
+  button.on{background:#14446b;border-color:var(--accent);color:#dff1ff}
+  button.warn{border-color:#7a4d10}
+  button.warn.on{background:#5c3a0c;border-color:var(--accent2);color:#ffe7c2}
+  .btns{display:flex;gap:6px;flex-wrap:wrap}
+  .btns button{flex:1 1 45%}
+  .kv{display:grid;grid-template-columns:1fr auto;gap:3px 10px;margin:2px 0;
+    font-variant-numeric:tabular-nums}
+  .kv .k{color:var(--dim)} .kv .v{text-align:right}
+  .badge{display:inline-block;padding:2px 9px;border-radius:99px;font-size:11px;font-weight:600}
+  .badge.ok{background:rgba(55,201,127,.15);color:var(--ok);border:1px solid rgba(55,201,127,.4)}
+  .badge.warn{background:rgba(255,176,32,.15);color:var(--warn);border:1px solid rgba(255,176,32,.4)}
+  .badge.bad{background:rgba(255,93,93,.15);color:var(--bad);border:1px solid rgba(255,93,93,.4)}
+  .badge.idle{background:rgba(143,161,181,.15);color:var(--dim);border:1px solid var(--line)}
+  #info{min-height:120px}
+  .empty{color:var(--dim);font-size:12px;line-height:1.7}
+  .legend{display:grid;grid-template-columns:1fr 1fr;gap:5px 8px;color:var(--dim);font-size:11px;margin-top:2px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .hint{color:var(--dim);font-size:11px;line-height:1.7;margin-top:2px}
+  .crit{font-size:11px;color:var(--accent2);line-height:1.6;margin-top:6px;
+    background:rgba(255,176,32,.08);border:1px solid rgba(255,176,32,.25);
+    border-radius:8px;padding:7px 9px}
+  /* ---------- 画布 ---------- */
+  #stage{flex:1;position:relative;min-width:0}
+  #stage canvas{display:block}
+  #ovHint{position:absolute;right:14px;bottom:12px;color:rgba(219,228,238,.65);
+    background:rgba(14,20,28,.62);border:1px solid var(--line);border-radius:8px;
+    padding:6px 10px;font-size:11px;pointer-events:none;line-height:1.7}
+  #ovTitle{position:absolute;left:14px;top:12px;color:rgba(219,228,238,.85);
+    background:rgba(14,20,28,.55);border:1px solid var(--line);border-radius:8px;
+    padding:7px 12px;font-size:12px;pointer-events:none;line-height:1.6}
+  #bootErr{position:absolute;inset:0;display:none;place-items:center;color:var(--bad);
+    font-size:14px;background:var(--bg);text-align:center;padding:30px}
+  @media (max-width:760px){
+    #app{flex-direction:column}
+    #panel{width:100%;min-width:0;height:44%;border-right:none;border-bottom:1px solid var(--line)}
+    #stage{height:56%}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <h1>海堤断面越浪演示</h1>
+    <div class="sub">PixiJS + pixi-viewport · 二维剖面物理示意模型</div>
+
+    <div class="sec">
+      <h2>水位控制 <span class="unit">单位 m</span></h2>
+      <label class="row"><span>静水位 z</span><b id="vLevel">7.00</b></label>
+      <input id="sLevel" type="range" min="5.20" max="9.20" step="0.02" value="7.00">
+      <div class="btns" style="margin-top:8px">
+        <button data-level="5.80">低潮 5.80</button>
+        <button data-level="7.00">设计高水位 7.00</button>
+        <button data-level="7.38">临界 7.38</button>
+        <button data-level="8.20">强越浪 8.20</button>
+      </div>
+      <div class="crit">临界玩法：先用「设计高水位」，再慢慢上拖滑块——波浪刚好舔到胸墙顶（10.20 m）而不翻越时即为临界水深，再抬 1～2 cm 即开始越浪。</div>
+    </div>
+
+    <div class="sec">
+      <h2>波浪要素</h2>
+      <label class="row"><span>有效波高 H</span><b id="vH">2.00 m</b></label>
+      <input id="sH" type="range" min="1.20" max="3.00" step="0.05" value="2.00">
+      <div class="kv" style="margin-top:6px">
+        <span class="k">周期 T / 波长 L₀</span><span class="v" id="vTL">7.1 s / 78 m</span>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>护面块体</h2>
+      <label class="row" style="margin-top:0"><span>块型</span></label>
+      <div class="seg">
+        <button id="bDolos" class="on">扭工字块</button>
+        <button id="bTetra">四脚锥</button>
+      </div>
+      <label class="row" style="margin-top:9px"><span>铺设密度（咬合程度）</span><b id="vDens">标准 1.00</b></label>
+      <input id="sDens" type="range" min="0.80" max="1.25" step="0.05" value="1.00">
+      <div class="seg" style="margin-top:6px">
+        <button data-dens="0.80">稀疏</button>
+        <button data-dens="1.00" class="on">标准</button>
+        <button data-dens="1.25">密排</button>
+      </div>
+      <div class="kv" style="margin-top:8px">
+        <span class="k">综合糙率 γ（越冲系数）</span><span class="v" id="vGamma">0.430</span>
+        <span class="k">坡面块体数量</span><span class="v" id="vCount">0</span>
+        <span class="k">已抽走 / 松动</span><span class="v" id="vLoose">0 / 0</span>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>交互模式</h2>
+      <div class="seg">
+        <button id="mSelect" class="on">点选查询</button>
+        <button id="mRemove" class="warn">抽走块体</button>
+      </div>
+      <div class="btns" style="margin-top:8px">
+        <button id="bPause">暂停</button>
+        <button id="bResetView">复位视角</button>
+        <button id="bRebuild">重建护面</button>
+      </div>
+      <div class="hint">滚轮缩放 · 拖拽平移整段堤身 · 点击块体查看稳定系数；抽走一块后，与之咬合的相邻块体同步松动。</div>
+    </div>
+
+    <div class="sec">
+      <h2>实时水动力读数</h2>
+      <div class="kv">
+        <span class="k">堤脚水深 h</span><span class="v" id="rDepth">3.00 m</span>
+        <span class="k">相对爬高 R（静水面以上）</span><span class="v" id="rRunup">–</span>
+        <span class="k">水舌尖高程</span><span class="v" id="rTip">–</span>
+        <span class="k">胸墙顶超高 Δ</span><span class="v" id="rDelta">–</span>
+        <span class="k">破碎点位置 xb</span><span class="v" id="rBreak">–</span>
+        <span class="k">越浪状态</span><span class="v" id="rState"><span class="badge idle">未越浪</span></span>
+      </div>
+    </div>
+
+    <div class="sec">
+      <h2>块体稳定信息</h2>
+      <div id="info"><div class="empty">未选中块体。在「点选查询」模式下点击坡面上任意一块护面块体，可查看其稳定系数与咬合关系；相邻块体将同时高亮。</div></div>
+    </div>
+
+    <div class="sec">
+      <h2>图例</h2>
+      <div class="legend">
+        <span><i style="background:#7d8590"></i>扭工字块</span>
+        <span><i style="background:#8a6d4b"></i>四脚锥</span>
+        <span><i style="background:var(--cyan)"></i>选中 / 咬合高亮</span>
+        <span><i style="background:var(--accent2)"></i>松动块体</span>
+        <span><i style="background:#3a86e8"></i>水体 / 水舌</span>
+        <span><i style="background:#9aa4b2"></i>胸墙混凝土</span>
+      </div>
+    </div>
+  </aside>
+
+  <main id="stage">
+    <div id="ovTitle">海堤断面 · 越浪过程模拟<br><span style="color:var(--dim)">坐标系：x 向海为负，z 为高程（m）</span></div>
+    <div id="ovHint">滚轮：缩放　|　拖拽：平移　|　点击块体：查询 / 抽走</div>
+    <div id="bootErr"></div>
+  </main>
+</div>
+
+<!-- PixiJS 7 UMD + pixi-viewport UMD，带备用 CDN -->
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@7.3.3/dist/pixi.min.js"
+  onerror="this.onerror=null;this.src='https://unpkg.com/pixi.js@7.3.3/dist/pixi.min.js'"></script>
+<script src="https://cdn.jsdelivr.net/npm/pixi-viewport@4.34.4/dist/viewport.min.js"
+  onerror="this.onerror=null;this.src='https://unpkg.com/pixi-viewport@4.34.4/dist/viewport.min.js'"></script>
+
+<script>
+"use strict";
+/* =====================================================================
+ * 海堤断面越浪演示
+ * 物理为工程示意级：Hunt 爬高公式 + Hudson 稳定公式 + 抛物线越浪水舌
+ * 世界坐标单位 m，x 向右（向陆），z 向上；渲染容器做 y 翻转
+ * =================================================================== */
+(function(){
+
+/* ---------------- 几何与工程参数 ---------------- */
+const P = {
+  TOE_X:5,          // 堤脚 x
+  CREST_X1:25, CREST_X2:34, CREST_Z:8,          // 堤顶平台
+  WALL_X1:30, WALL_X2:32, WALL_TOP:10.2,        // 胸墙
+  REAR_X:47, REAR_Z:2,                           // 后坡坡脚
+  SEED_Z:4,         // 海床基准高程（堤脚处）
+  T:7.1             // 波周期 s（固定），L0=gT²/2π≈78.6m
+};
+const G=9.81, L0=G*P.T*P.T/(2*Math.PI), OMEGA=2*Math.PI/P.T, K=2*Math.PI/L0;
+const SLOPE_TAN=0.4, SLOPE_ANG=Math.atan(SLOPE_TAN), COSA=Math.cos(SLOPE_ANG), SINA=Math.sin(SLOPE_ANG);
+const REAR_TAN=(P.CREST_Z-P.REAR_Z)/(P.REAR_X-P.CREST_X2);   // 6/13
+
+// 海床/堤身轮廓高程
+function bedZ(x){
+  if(x<=P.TOE_X) return 0;
+  if(x<=P.CREST_X1) return SLOPE_TAN*(x-P.TOE_X);
+  if(x<=P.CREST_X2) return P.CREST_Z;
+  if(x<=P.REAR_X)  return P.CREST_Z-REAR_TAN*(x-P.CREST_X2);
+  return P.REAR_Z;
+}
+const frontX = z => P.TOE_X + z/SLOPE_TAN;                 // 前坡 z->x
+const rearX  = z => P.CREST_X2 + (P.CREST_Z-z)/REAR_TAN;   // 后坡 z->x
+
+/* ---------------- 状态 ---------------- */
+const S = { level:7.0, H:2.0, type:"dolos", dens:1.0, mode:"select", paused:false, t:0 };
+
+// 糙率系数表（越冲系数 γ，越小越粗糙、耗能越强）：按铺设密度插值
+const GAMMA_TAB = {
+  dolos:[[0.80,0.485],[1.00,0.430],[1.25,0.370]],
+  tetra:[[0.80,0.560],[1.00,0.500],[1.25,0.440]]
+};
+function gammaOf(type,dens){
+  const t=GAMMA_TAB[type];
+  if(dens<=t[0][0]) return t[0][1];
+  for(let i=1;i<t.length;i++){
+    if(dens<=t[i][0]){
+      const a=t[i-1],b=t[i],f=(dens-a[0])/(b[0]-a[0]);
+      return a[1]+(b[1]-a[1])*f;
+    }
+  }
+  return t[t.length-1][1];
+}
+
+// Hunt 公式示意：R = C·γ·tanα·√(H·L0)·(h/h0)^0.35，C 经反标定（设计水位留 0.5m 富余）
+function runupH(){
+  const h=S.level-P.SEED_Z, h0=3.0;
+  return 1.2512*gammaOf(S.type,S.dens)*SLOPE_TAN*Math.sqrt(S.H*L0)*Math.pow(Math.max(h,.4)/h0,0.35);
+}
+
+/* ---------------- DOM ---------------- */
+const $=id=>document.getElementById(id);
+const dom={
+  sLevel:$("sLevel"),vLevel:$("vLevel"),sH:$("sH"),vH:$("vH"),vTL:$("vTL"),
+  bDolos:$("bDolos"),bTetra:$("bTetra"),sDens:$("sDens"),vDens:$("vDens"),
+  vGamma:$("vGamma"),vCount:$("vCount"),vLoose:$("vLoose"),
+  mSelect:$("mSelect"),mRemove:$("mRemove"),bPause:$("bPause"),
+  bResetView:$("bResetView"),bRebuild:$("bRebuild"),
+  rDepth:$("rDepth"),rRunup:$("rRunup"),rTip:$("rTip"),rDelta:$("rDelta"),
+  rBreak:$("rBreak"),rState:$("rState"),info:$("info"),bootErr:$("bootErr")
+};
+
+/* ---------------- Pixi 启动 ---------------- */
+function boot(){
+  if(!window.PIXI){ setTimeout(boot,90); return; }
+  const ViewportCtor = window.Viewport || (window.PIXI && window.PIXI.Viewport);
+  if(!ViewportCtor){
+    dom.bootErr.style.display="grid";
+    dom.bootErr.textContent="pixi-viewport 库加载失败，请检查网络后刷新。";
+    return;
+  }
+  init(window.PIXI, ViewportCtor);
+}
+
+function init(PIXI, Viewport){
+const SCALE=12;                         // 像素 / 米
+const stageEl=$("stage");
+const app=new PIXI.Application({
+  resizeTo:stageEl, antialias:true, resolution:Math.min(devicePixelRatio,2),
+  autoDensity:true, backgroundAlpha:true, backgroundColor:0x0e141c
+});
+stageEl.appendChild(app.view);
+
+const vp=new Viewport({screenWidth:stageEl.clientWidth,screenHeight:stageEl.clientHeight,
+  events:app.renderer.events});
+app.stage.addChild(vp);
+vp.drag({pressDrag:true});
+try{ vp.wheel({center:"pointer",smooth:18}); }catch(e){ vp.wheel(); }
+vp.pinch(); vp.decelerate({friction:0.86});
+
+const world=new PIXI.Container();      // y 翻转：子节点直接用工程 (x,z)
+world.scale.set(SCALE,-SCALE);
+vp.addChild(world);
+
+function fitView(){
+  const w=stageEl.clientWidth,h=stageEl.clientHeight;
+  const xMin=-14,xMax=54,zMin=-1.5,zMax=12;
+  const k=Math.min(w/(xMax-xMin),h/(zMax-zMin));
+  vp.setZoom(k/SCALE,true);
+  vp.center.set(((xMin+xMax)/2)*k, -((zMin+zMax)/2)*k);
+}
+fitView();
+addEventListener("resize",()=>{ app.renderer.resize(stageEl.clientWidth,stageEl.clientHeight);
+  vp.resize(stageEl.clientWidth,stageEl.clientHeight); });
+
+/* 颜色 */
+const C={
+  bed:0x39434f, bed2:0x46525e, armorBase:0x525f6d, crest:0x5b6875,
+  wall:0x9aa4b2, wallEdge:0x6e7885, water:0x3a86e8, waterDeep:0x2457a6,
+  foam:0xdceeff, dolos:0x7d8590, tetra:0x8a6d4b, cyan:0x39d0d8,
+  amber:0xffb020, red:0xff5d5d, grid:0xffffff, line:0xcfe0f0
+};
+
+/* ---------------- 静态场景 ---------------- */
+const gGrid=new PIXI.Graphics(), gBed=new PIXI.Graphics(), gMark=new PIXI.Graphics();
+world.addChild(gGrid,gBed,gMark);
+
+function drawGrid(){
+  gGrid.clear();
+  for(let x=-30;x<=70;x+=5){
+    gGrid.moveTo(x,-2).lineTo(x,13).stroke({width:.05,color:C.grid,alpha:x%10===0?.09:.045});
+  }
+  for(let z=0;z<=12;z+=2){
+    gGrid.moveTo(-30,z).lineTo(70,z).stroke({width:.05,color:C.grid,alpha:.07});
+  }
+}
+
+function drawBed(){
+  gBed.clear();
+  // 堤身实体（含海床）
+  gBed.moveTo(-30,-2.5).lineTo(-30,0).lineTo(P.TOE_X,0)
+       .lineTo(P.CREST_X1,P.CREST_Z).lineTo(P.CREST_X2,P.CREST_Z)
+       .lineTo(P.REAR_X,P.REAR_Z).lineTo(55,REAR_Z0()).lineTo(55,-2.5).closePath()
+       .fill({color:C.bed});
+  // 前坡护面垫层（加厚色带）
+  gBed.moveTo(P.TOE_X,0).lineTo(P.CREST_X1,P.CREST_Z)
+       .lineTo(P.CREST_X1+0.9,P.CREST_Z+0.35).lineTo(P.TOE_X+0.9,0.35).closePath()
+       .fill({color:C.armorBase,alpha:.85});
+  // 堤顶平台
+  gBed.moveTo(P.CREST_X1,P.CREST_Z).lineTo(P.CREST_X2,P.CREST_Z)
+       .lineTo(P.CREST_X2,P.CREST_Z-.45).lineTo(P.CREST_X1,P.CREST_Z-.45).closePath()
+       .fill({color:C.crest});
+  // 胸墙
+  gBed.moveTo(P.WALL_X1,P.CREST_Z).lineTo(P.WALL_X2,P.CREST_Z)
+       .lineTo(P.WALL_X2,P.WALL_TOP).lineTo(P.WALL_X1,P.WALL_TOP).closePath()
+       .fill({color:C.wall}).stroke({width:.07,color:C.wallEdge});
+  // 胸墙顶帽
+  gBed.moveTo(P.WALL_X1-.25,P.WALL_TOP).lineTo(P.WALL_X2+.25,P.WALL_TOP)
+       .lineTo(P.WALL_X2+.25,P.WALL_TOP+.35).lineTo(P.WALL_X1-.25,P.WALL_TOP+.35).closePath()
+       .fill({color:C.wall});
+  // 后坡护面条带
+  gBed.moveTo(P.CREST_X2,P.CREST_Z).lineTo(P.REAR_X,P.REAR_Z)
+       .lineTo(P.REAR_X+.8,P.REAR_Z+.35).lineTo(P.CREST_X2+.8,P.CREST_Z+.35).closePath()
+       .fill({color:C.armorBase,alpha:.7});
+  // 轮廓线
+  gBed.moveTo(-30,0).lineTo(P.TOE_X,0).lineTo(P.CREST_X1,P.CREST_Z)
+       .lineTo(P.WALL_X1,P.CREST_Z).lineTo(P.WALL_X1,P.WALL_TOP+.35)
+       .moveTo(P.WALL_X2,P.WALL_TOP+.35).lineTo(P.WALL_X2,P.CREST_Z)
+       .lineTo(P.CREST_X2,P.CREST_Z).lineTo(P.REAR_X,P.REAR_Z).lineTo(55,P.REAR_Z)
+       .stroke({width:.09,color:0xd7e2ec,alpha:.85});
+}
+function REAR_Z0(){return P.REAR_Z;}
+
+/* 标记线：胸墙顶临界参考线、破碎点标记（每帧重画部分） */
+function drawStaticMarks(){
+  gMark.clear();
+  // 胸墙顶高程参考虚线
+  dashH(gMark,P.WALL_X2+.4,52,P.WALL_TOP+.35,0.55,0xcfe0f0,.55,.06);
+  // 设计高水位参考虚线
+  dashH(gMark,-26,P.TOE_X-0.3,7.0,0.5,0x8fa1b5,.5,.05);
+}
+function dashH(g,x1,x2,z,dash,color,alpha,w){
+  for(let x=x1;x<x2;x+=dash*2){
+    g.moveTo(x,z).lineTo(Math.min(x+dash,x2),z).stroke({width:w,color,alpha});
+  }
+}
+drawGrid(); drawBed(); drawStaticMarks();
+
+/* ---------------- 护面块体 ---------------- */
+const blockLayer=new PIXI.Container();
+world.addChild(blockLayer);
+let blocks=[], seqId=0;
+
+function blockColor(b){
+  if(b.loose) return C.amber;
+  return S.type==="dolos"?C.dolos:C.tetra;
+}
+
+function shapeDolos(g,r,color){
+  g.clear();
+  const st={width:r*.34,color,cap:"round",join:"round"};
+  g.moveTo(0,-r).lineTo(0,r*.95).stroke(st);                       // 竖杆
+  g.moveTo(-r*.78,r*.1).lineTo(r*.78,r*.1).stroke(st);             // 横杆
+  g.circle(0,-r,r*.24).fill({color});
+  g.circle(-r*.78,r*.1,r*.2).fill({color});
+  g.circle(r*.78,r*.1,r*.2).fill({color});
+  g.circle(0,r*.95,r*.22).fill({color});
+  g.circle(0,0,r*.2).fill({color});
+}
+function shapeTetra(g,r,color){
+  g.clear();
+  const st={width:r*.36,color,cap:"round",join:"round"};
+  const a=[Math.PI*.25,Math.PI*.75,Math.PI*1.25,Math.PI*1.75];
+  for(const ang of a){ g.moveTo(0,0).lineTo(r*Math.cos(ang),r*Math.sin(ang)).stroke(st); }
+  g.circle(0,0,r*.3).fill({color});
+}
+
+function buildBlocks(){
+  blockLayer.removeChildren();
+  blocks=[]; seqId=0;
+  const spacing=1.5/S.dens;
+  const r=spacing*.52;
+  const nx=[-SINA,COSA];                                   // 坡面向外法线
+  const sMax=34.2/spacing;
+  for(let i=0;i<Math.floor(sMax);i++){
+    const s=.75+i*spacing;
+    for(let layer=0;layer<2;layer++){
+      const off=(layer===0?-.62:.62)*spacing + (i%2?spacing*.18:-spacing*.05);
+      const bx=P.TOE_X+s*COSA+nx[0]*off;
+      const bz=s*SINA+nx[1]*off;
+      if(bz>P.CREST_Z-.25) continue;
+      const c=new PIXI.Container();
+      c.position.set(bx,bz);
+      const g=new PIXI.Graphics();
+      const ring=new PIXI.Graphics(); ring.visible=false;
+      c.addChild(g,ring);
+      const baseRot=-SLOPE_ANG+(layer?.12:-.05)+(i%3-.5)*.07+(S.type==="tetra"?Math.PI/4:0);
+      c.rotation=baseRot;
+      c.eventMode="static"; c.cursor="pointer";
+      c.hitArea=new PIXI.Circle(0,0,r*1.15);
+      const b={id:++seqId,layer:layer===0?"外层":"内层",x:bx,z:bz,r,g,ring,c,
+        neighbors:[],loose:false,removed:false,baseRot,spacing};
+      c.on("pointertap",e=>{ e.stopPropagation(); onBlockTap(b); });
+      blockLayer.addChild(c);
+      blocks.push(b);
+    }
+  }
+  // 邻接关系（世界距离判据，允许跨层咬合）
+  for(const b of blocks){
+    b.neighbors=blocks.filter(o=>o!==b &&
+      Math.hypot(o.x-b.x,o.z-b.z) < b.spacing*1.18);
+  }
+  redrawBlocks();
+  S.selected=null; renderInfo(); updateCount();
+}
+
+function redrawBlocks(){
+  for(const b of blocks){
+    if(b.removed) continue;
+    const col=blockColor(b);
+    if(S.type==="dolos") shapeDolos(b.g,b.r,col); else shapeTetra(b.g,b.r,col);
+  }
+  refreshHighlight();
+}
+
+function refreshHighlight(){
+  const sel=S.selected;
+  const hl=new Set(sel?[sel,...sel.neighbors]:[]);
+  for(const b of blocks){
+    if(b.removed) continue;
+    const rg=b.ring; rg.clear();
+    let isSel=false,isHl=false;
+    if(sel){
+      if(b===sel){ isSel=true; }
+      else if(sel.neighbors.includes(b)) isHl=true;
+    }
+    if(isSel){
+      rg.circle(0,0,b.r*1.25).stroke({width:.12,color:C.cyan});
+      rg.visible=true;
+    }else if(isHl){
+      rg.circle(0,0,b.r*1.18).stroke({width:.09,color:C.cyan,alpha:.75});
+      rg.visible=true;
+    }else{
+      rg.visible=false;
+    }
+    b.g.alpha=b.loose?.78:1;
+  }
+}
+
+/* ---------------- Hudson 稳定计算 ---------------- */
+function stabilityOf(b){
+  const gamma=gammaOf(S.type,S.dens);
+  const rhoR=2650, rhoW=1025, delta=rhoR/rhoW-1, cotA=1/SLOPE_TAN;
+  const Kd0=S.type==="dolos"?24:22;
+  const Kd=Kd0*(0.85+0.3*S.dens)*(1+(gamma-0.45)*.4);
+  const W50=rhoR*Math.pow(S.H,3)/(Kd*Math.pow(delta,3)*cotA);   // kg
+  // 有效咬合系数：块型基础值 + 相邻咬合 + 密度 - 松动/缺失惩罚
+  const nb=b.neighbors.filter(n=>!n.removed);
+  const inter=nb.length/Math.max(1,b.neighbors.length);
+  let Keff=(S.type==="dolos"?1.0:.88)+0.32*inter+0.18*(S.dens-1);
+  const missing=b.neighbors.length-nb.length;
+  Keff-=0.22*(b.loose?1:0)+0.16*missing;
+  Keff=Math.max(.55,Math.min(1.4,Keff));
+  const Ksf0=S.type==="dolos"?2.0:1.6;
+  let Ksf=Ksf0*Keff*(0.85+0.3*S.dens)-0.18*missing;
+  return {W50,Kd,Keff,Ksf,inter,nb:nb.length,nbTot:b.neighbors.length,missing};
+}
+function statusOf(Ksf){ return Ksf<1.0?["bad","失稳风险"]:Ksf<1.2?["warn","松动"]:["ok","稳定"]; }
+
+function onBlockTap(b){
+  if(b.removed) return;
+  if(S.mode==="remove"){
+    b.removed=true; b.c.visible=false;
+    if(S.selected===b){ S.selected=null; }
+    // 抽走一块：相邻块体松动（一圈）
+    for(const n of b.neighbors){ if(!n.removed) n.loose=true; }
+    redrawBlocks(); renderInfo(); updateCount();
+    return;
+  }
+  S.selected=b;
+  refreshHighlight(); renderInfo();
+}
+vp.on("clicked",()=>{ S.selected=null; refreshHighlight(); renderInfo(); });
+
+function updateCount(){
+  const loose=blocks.filter(b=>b.loose&&!b.removed).length;
+  const removed=blocks.filter(b=>b.removed).length;
+  dom.vCount.textContent=blocks.length-removed+" 块";
+  dom.vLoose.textContent=removed+" / "+loose;
+}
+
+function renderInfo(){
+  const b=S.selected;
+  if(!b||b.removed){
+    dom.info.innerHTML='<div class="empty">未选中块体。在「点选查询」模式下点击坡面上任意一块护面块体，可查看其稳定系数与咬合关系；相邻块体将同时高亮。</div>';
+    return;
+  }
+  const st=stabilityOf(b);
+  const [cls,txt]=statusOf(st.Ksf);
+  const typeName=S.type==="dolos"?"扭工字块":"四脚锥";
+  dom.info.innerHTML=`
+    <div class="kv">
+      <span class="k">块体编号</span><span class="v">#${String(b.id).padStart(3,"0")}</span>
+      <span class="k">块型 / 层位</span><span class="v">${typeName} · ${b.layer}</span>
+      <span class="k">安放坐标 (x, z)</span><span class="v">${b.x.toFixed(2)}, ${b.z.toFixed(2)} m</span>
+      <span class="k">稳定系数 K<sub>sf</sub></span><span class="v"><b style="font-size:14px">${st.Ksf.toFixed(2)}</b></span>
+      <span class="k">状态</span><span class="v"><span class="badge ${cls}">${txt}</span></span>
+      <span class="k">有效咬合系数 K<sub>eff</sub></span><span class="v">${st.Keff.toFixed(2)}</span>
+      <span class="k">咬合邻居（在 / 总数）</span><span class="v">${st.nb} / ${st.nbTot}</span>
+      <span class="k">Hudson 设计块重 W₅₀</span><span class="v">${st.W50.toFixed(1)} kg</span>
+      <span class="k">当量稳定数 K<sub>D</sub></span><span class="v">${st.Kd.toFixed(1)}</span>
+    </div>
+    <div class="hint" style="margin-top:7px">青色环：本块及其咬合邻居联动高亮。抽走相邻块体后，缺失邻居将直接拉低 K<sub>sf</sub>。</div>`;
+}
+
+/* ---------------- 水体绘制 ---------------- */
+const gWater=new PIXI.Graphics(), gJet=new PIXI.Graphics(), gPart=new PIXI.Graphics();
+world.addChild(gWater,gJet,gPart);
+
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+
+// 外海波动水面（破碎点之前）
+function seaSurface(x,t){
+  const shoal=1+0.35*smooth(-10,P.TOE_X,x);
+  const damp=1-0.65*smooth(breakX()-6,breakX(),x);
+  return S.level+(S.H/2)*Math.cos(K*(x+18)-OMEGA*t)*shoal*damp;
+}
+// 破碎点：d = 1.15H 与坡面/海床求交
+function breakX(){
+  const xb=P.TOE_X+(S.level-P.SEED_Z-1.15*S.H)/SLOPE_TAN;
+  return clamp(xb,P.TOE_X,frontX(S.level));
+}
+// 波浪脉冲（每个周期一个爬高潮）
+function pulse(t){ const p=Math.sin(OMEGA*t); return p>0?Math.pow(p,1.6):0; }
+
+let tipZ=S.level, overHead=0;   // 当前爬高舌尖高程、胸墙超高
+
+function drawWater(t){
+  gWater.clear();
+  const xb=breakX(), R=runupH(), p=pulse(t);
+  const targetTip=S.level+R*p;
+  tipZ+=(targetTip-tipZ)*0.25;
+  const over=tipZ-P.WALL_TOP;
+  overHead=over>0?over:0;
+
+  const xwl=frontX(S.level);
+  gWater.moveTo(-28,bedZ(-28)-.2);
+  // 外海至破碎点：沿波动水面采样
+  for(let x=-28;x<=xb;x+=0.5){
+    gWater.lineTo(x,seaSurface(x,t));
+  }
+  // 破碎点 → 水线：破碎涌水（带紊动起伏）
+  for(let x=xb;x<=xwl;x+=0.6){
+    const f=(x-xb)/Math.max(.01,xwl-xb);
+    const z=seaSurface(xb,t)*(1-f)+S.level*f
+      +(Math.sin(x*2.3-t*7)+Math.sin(x*4.1-t*5.3))*.12*p*(1-f*.6);
+    gWater.lineTo(x,Math.max(z,bedZ(x)+.15));
+  }
+  // 爬高水舌：贴坡楔形水体，舌尖沿坡面外移
+  if(tipZ>S.level+.15){
+    const xt=frontX(Math.min(tipZ,P.WALL_TOP))-0.35;
+    const zt=Math.min(tipZ,P.WALL_TOP);
+    const q=clamp((zt-S.level)/Math.max(.01,P.CREST_Z-S.level),0,1);
+    gWater.lineTo(xt,zt);
+    gWater.quadraticCurveTo((xt+xwl)/2,zt+.55*p+0.3,xwl,S.level+.05);
+  }else{
+    gWater.lineTo(xwl,S.level);
+  }
+  // 沿床面闭合
+  for(let x=xwl;x>=-28;x-=1.2) gWater.lineTo(x,bedZ(x)+.06);
+  gWater.closePath();
+  gWater.fill({color:C.water,alpha:.38});
+  gWater.stroke({width:.07,color:0x9cc8ff,alpha:.9});
+
+  /* 破碎点标记 */
+  gMark.clear(); drawStaticMarks();
+  const zb=seaSurface(xb,t);
+  gMark.moveTo(xb,bedZ(xb)).lineTo(xb,zb+.4)
+       .stroke({width:.08,color:C.foam,alpha:.9});
+  gMark.moveTo(xb-.5,zb+.35).lineTo(xb,zb+.9).lineTo(xb+.5,zb+.35).closePath()
+       .fill({color:C.foam,alpha:.9});
+}
+
+/* ---------------- 越浪抛物线水舌 ---------------- */
+const jetOrigin=()=>({x:P.WALL_X1+.15,z:P.WALL_TOP+.4});   // 胸墙临海侧外缘正上方
+function jetVelocity(){
+  // 超高越大，水舌越粗、初速越大；保底最小向陆初速，弱越浪也不回穿墙体
+  const speed=Math.max(2.6,2.2+Math.sqrt(Math.max(overHead,.0001))*3.4);
+  return {vx:speed*.95, vz:1.4+Math.sqrt(Math.max(overHead,.0001))*1.5};
+}
+function rearBedZ(x){ // 后坡/后平台高程
+  return x<=P.REAR_X?P.CREST_Z-REAR_TAN*(x-P.CREST_X2):P.REAR_Z;
+}
+// 求抛物线与后坡交点
+function jetLanding(){
+  const o=jetOrigin(),v=jetVelocity();
+  let lt=0,x=o.x,z=o.z;
+  for(let tt=0;tt<=4;tt+=.05){
+    x=o.x+v.vx*tt; z=o.z+v.vz*tt-.5*G*tt*tt;
+    if(z<=rearBedZ(x)+.15){ lt=tt; break; }
+    lt=tt;
+  }
+  return {x,z,t:lt,o,v};
+}
+
+function drawJet(){
+  gJet.clear();
+  if(overHead<=.02) return;
+  const {t:tL,o,v}=jetLanding();
+  if(tL<=.05) return;
+  const w0=.18+Math.sqrt(overHead)*.42;           // 水舌厚度挂超高
+  const pts=[];
+  for(let i=0;i<=14;i++){
+    const tt=tL*i/14;
+    pts.push({x:o.x+v.vx*tt, z:o.z+v.vz*tt-.5*G*tt*tt,
+      vx:v.vx, vz:v.vz-G*tt});
+  }
+  // 两侧偏置成带状
+  const left=[],right=[];
+  for(let i=0;i<pts.length;i++){
+    const p=pts[i], sp=Math.hypot(p.vx,p.vz)||1;
+    const nx=-p.vz/sp, nz=p.vx/sp;
+    const w=w0*(1-.55*i/(pts.length-1));
+    left.push([p.x+nx*w,p.z+nz*w]); right.push([p.x-nx*w,p.z-nz*w]);
+  }
+  gJet.moveTo(left[0][0],left[0][1]);
+  for(const q of left) gJet.lineTo(q[0],q[1]);
+  for(let i=right.length-1;i>=0;i--) gJet.lineTo(right[i][0],right[i][1]);
+  gJet.closePath().fill({color:C.water,alpha:.75})
+       .stroke({width:.06,color:0xbfe0ff,alpha:.9});
+}
+
+/* ---------------- 粒子系统 ---------------- */
+const parts=[];
+const MAXP=520;
+function spawn(k,o){ if(parts.length<MAXP) parts.push(Object.assign({kind:k,life:0,max:4},o)); }
+
+function initSeaParticles(){
+  for(let i=0;i<90;i++){
+    const x=-28+Math.random()*33;
+    spawn("sea",{x,z:seaSurface(x,0),vx:1.6+Math.random()*.8,vz:0,max:999,
+      ph:Math.random()*6.28});
+  }
+}
+initSeaParticles();
+
+function blockAt(x,z){
+  for(const b of blocks){
+    if(b.removed) continue;
+    if(Math.hypot(x-b.x,z-b.z)<b.r*.95) return b;
+  }
+  return null;
+}
+
+function updateParticles(dt,t){
+  const xb=breakX(), xwl=frontX(S.level);
+  // 爬高粒子（沿坡冲、退）
+  if(pulse(t)>.25 && tipZ>S.level+.4 && parts.filter(p=>p.kind==="run").length<150 && Math.random()<.7){
+    const z=Math.min(tipZ,P.WALL_TOP)-Math.random()*.5;
+    const x=frontX(z)-.3-Math.random()*.3;
+    spawn("run",{x,z,vx:-SINA*(1.5+pulse(t)*2.5),vz:COSA*(1.5+pulse(t)*2.5),max:3+Math.random()*2});
+  }
+  // 越廊水舌粒子
+  if(overHead>.02 && Math.random()<.9){
+    const o=jetOrigin(),v=jetVelocity();
+    spawn("jet",{x:o.x+(Math.random()-.5)*.25,z:o.z,
+      vx:v.vx*(.92+Math.random()*.16),vz:v.vz+Math.random()*.5,max:5});
+  }
+
+  for(let i=parts.length-1;i>=0;i--){
+    const p=parts[i]; p.life+=dt;
+    if(p.kind==="sea"){
+      p.x+=p.vx*dt;
+      p.z+=(seaSurface(p.x,t)-p.z)*3*dt+Math.sin(t*2+p.ph)*.05;
+      if(p.x>xb-.3||p.life>p.max){ p.x=-28-Math.random()*4; p.z=S.level; p.life=0; }
+    }
+    else if(p.kind==="run"){
+      // 遇块体：绕行（法向推离）或溅起
+      const hit=blockAt(p.x,p.z);
+      if(hit){
+        const nx=[-SINA,COSA];
+        p.x+=nx[0]*.18; p.z+=nx[1]*.18;
+        p.vx=nx[0]*1.1+Math.random()*.4; p.vz=nx[1]*1.6+Math.random()*.9;
+        p.kind="splash"; p.max=p.life+.8;
+        if(Math.random()<.6) spawn("splash",{x:p.x,y:0,z:p.z,
+          vx:nx[0]*(1+Math.random()),vz:nx[1]*(1.5+Math.random()*1.5),max:.7});
+      }else{
+        p.x+=p.vx*dt; p.z+=p.vz*dt;
+        p.vz-=2.2*dt;                       // 重力使爬升减速 → 回退
+        if(p.z<S.level+.1){ p.kind="sea"; p.vx=1.6; p.max=p.life+6; }
+      }
+      if(p.life>p.max||p.x<P.TOE_X-.5) parts.splice(i,1);
+    }
+    else if(p.kind==="jet"){
+      p.vz-=G*dt; p.x+=p.vx*dt; p.z+=p.vz*dt;
+      if(p.z<=rearBedZ(p.x)+.2){
+        // 落点：溅起 + 顺后坡下泄
+        for(let k=0;k<2;k++) spawn("splash",{x:p.x,z:p.z+.1,
+          vx:(Math.random()-.2)*1.6,vz:1+Math.random()*1.8,max:.7});
+        spawn("flow",{x:p.x,z:rearBedZ(p.x)+.25,vx:.9+Math.random()*.5,vz:0,max:5});
+        parts.splice(i,1);
+      }else if(p.life>p.max) parts.splice(i,1);
+    }
+    else if(p.kind==="flow"){
+      p.x+=p.vx*dt;
+      p.z=rearBedZ(p.x)+.25;
+      if(p.x>P.REAR_X+1||p.life>p.max) parts.splice(i,1);
+    }
+    else{ // splash
+      p.vz-=G*1.2*dt; p.x+=p.vx*dt; p.z+=p.vz*dt;
+      if(p.life>p.max||p.z<bedZ(p.x)) parts.splice(i,1);
+    }
+  }
+  gPart.clear();
+  for(const p of parts){
+    const col=p.kind==="splash"?C.foam:C.water;
+    const r=p.kind==="sea"?.11:.13;
+    gPart.circle(p.x,p.z,r).fill({color:col,alpha:p.kind==="splash"?.95:.8});
+  }
+}
+
+/* ---------------- 读数面板 ---------------- */
+let frame=0;
+function readouts(){
+  const h=S.level-P.SEED_Z, R=runupH(), xb=breakX();
+  dom.rDepth.textContent=h.toFixed(2)+" m";
+  dom.rRunup.textContent=R.toFixed(2)+" m";
+  dom.rTip.textContent=tipZ.toFixed(2)+" m";
+  const d=tipZ-P.WALL_TOP;
+  dom.rDelta.innerHTML=(d>=0?"+":"")+d.toFixed(2)+" m";
+  dom.rDelta.style.color=d>=0?"var(--bad)":"var(--fg)";
+  dom.rBreak.textContent="x="+xb.toFixed(2)+" m（堤脚外 "+(xb-P.TOE_X).toFixed(2)+" m）";
+  let badge;
+  if(overHead>.35) badge='<span class="badge bad">显著越浪</span>';
+  else if(overHead>.02) badge='<span class="badge warn">开始越浪</span>';
+  else if(d>-.35) badge='<span class="badge warn">临界（贴墙顶）</span>';
+  else badge='<span class="badge ok">未越浪</span>';
+  dom.rState.innerHTML=badge;
+  dom.vGamma.textContent=gammaOf(S.type,S.dens).toFixed(3);
+  if(S.selected) renderInfo();
+}
+
+/* ---------------- 主循环 ---------------- */
+app.ticker.add(tk=>{
+  const dt=Math.min(tk.dtMS/1000,.033);
+  if(!S.paused){
+    S.t+=dt;
+    updateParticles(dt,S.t);
+  }
+  drawWater(S.t);
+  drawJet();
+  // 松动块体微动
+  for(const b of blocks){
+    if(b.removed) continue;
+    b.c.rotation=b.baseRot+(b.loose?Math.sin(S.t*6+b.id)*.09:0);
+  }
+  if((frame++%6)===0) readouts();
+});
+
+/* ---------------- UI 绑定 ---------------- */
+dom.sLevel.addEventListener("input",e=>{
+  S.level=parseFloat(e.target.value);
+  dom.vLevel.textContent=S.level.toFixed(2);
+});
+dom.sH.addEventListener("input",e=>{
+  S.H=parseFloat(e.target.value);
+  dom.vH.textContent=S.H.toFixed(2)+" m";
+});
+dom.sDens.addEventListener("input",e=>{
+  S.dens=parseFloat(e.target.value);
+  dom.vDens.textContent=S.dens.toFixed(2);
+  buildBlocks();
+  syncDensBtns();
+});
+document.querySelectorAll("[data-level]").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    S.level=parseFloat(btn.dataset.level);
+    dom.sLevel.value=S.level; dom.vLevel.textContent=S.level.toFixed(2);
+  });
+});
+document.querySelectorAll("[data-dens]").forEach(btn=>{
+  btn.addEventListener("click",()=>{
+    S.dens=parseFloat(btn.dataset.dens);
+    dom.sDens.value=S.dens; dom.vDens.textContent=S.dens.toFixed(2);
+    buildBlocks(); syncDensBtns();
+  });
+});
+function syncDensBtns(){
+  document.querySelectorAll("[data-dens]").forEach(b=>
+    b.classList.toggle("on",parseFloat(b.dataset.dens)===S.dens));
+}
+dom.bDolos.addEventListener("click",()=>{
+  S.type="dolos"; dom.bDolos.classList.add("on"); dom.bTetra.classList.remove("on");
+  buildBlocks();
+});
+dom.bTetra.addEventListener("click",()=>{
+  S.type="tetra"; dom.bTetra.classList.add("on"); dom.bDolos.classList.remove("on");
+  buildBlocks();
+});
+dom.mSelect.addEventListener("click",()=>{
+  S.mode="select"; dom.mSelect.classList.add("on"); dom.mRemove.classList.remove("on");
+});
+dom.mRemove.addEventListener("click",()=>{
+  S.mode="remove"; dom.mRemove.classList.add("on"); dom.mSelect.classList.remove("on");
+});
+dom.bPause.addEventListener("click",()=>{
+  S.paused=!S.paused;
+  dom.bPause.textContent=S.paused?"继续":"暂停";
+  dom.bPause.classList.toggle("on",S.paused);
+});
+dom.bResetView.addEventListener("click",fitView);
+dom.bRebuild.addEventListener("click",()=>{
+  buildBlocks(); S.selected=null; renderInfo();
+});
+
+buildBlocks();
+readouts();
+}
+boot();
+})();
+</script>
+</body>
+</html>
